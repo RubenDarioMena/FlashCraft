@@ -260,7 +260,9 @@ Sin esto no se puede decir que hay "mucho éxito".
 - Tras revertir la primera evaluación, el encabezado decía `unit=m`; ahora muestra la unidad del guion. Corregido.
 - Restar dos cilindros coaxiales de 64 lados tardaba ~3,3 s; ahora 0,12 s (128 lados: 16,7 s → 0,18 s). La elección del puente entre el contorno y el agujero de la tapa ya no arma lazos para empates que no pueden ganar (Astra). Corregido.
 
-Falta: correr las 3 tareas restantes y repetir las 12 con las correcciones; pass@3; la comparación con `execute` JSON crudo; tareas suaves (personaje con Subdivision y Mirror) y referencias de Blender real.
+**Tareas restantes** (8 dic 2026, `codex-astra`, esfuerzo medio, un intento, ya con las correcciones): mesa, estante y taza **3/3**, 2,7 evaluaciones de media, 22 s y ~69 000 tokens por tarea. Con eso las 12 tareas tienen al menos un pase al primer intento (12/12, entre dos corridas y dos cuentas).
+
+Falta: repetir las 12 en una sola corrida con las correcciones; pass@3; la comparación con `execute` JSON crudo; tareas suaves (personaje con Subdivision y Mirror) y referencias de Blender real.
 
 ### F9 · Después
 
