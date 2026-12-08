@@ -142,7 +142,9 @@ export function createSession({ engine = new FormaEngine({ historyLimit: 0 }) } 
     restore(previous);
     const reports = summarizeObjects(objects, beforeScene);
     const { design, ...failure } = result;
-    return withStatus({ ...failure, unit: units, objects: reports, hidden: objects.length - reports.length,
+    // An empty scene has no unit of its own: keep the script's, in which the error was measured.
+    const unit = objects.length ? units : failure.unit ?? units;
+    return withStatus({ ...failure, unit, objects: reports, hidden: objects.length - reports.length,
       changed: [], unchanged: reports.length, deleted: [], hiddenObjects: [], hiddenCutters: [],
       rolledBackTo: current.rev }, start);
   }

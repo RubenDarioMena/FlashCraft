@@ -190,3 +190,11 @@ test('normative scripts run in fresh sessions', async t => {
     });
   }
 });
+
+test('a failed first eval reports the script unit, not the empty scene default', () => {
+  const session = createSession();
+  const result = session.eval('units mm\nbox = cube size=10\nexpect box size=(11,10,10)\n');
+  assert.equal(result.status, 'FAIL');
+  assert.equal(result.rolledBackTo, 0);
+  assert.match(formatResult(result), /^FAIL \d+ms rev=0 unit=mm objects=0/);
+});
