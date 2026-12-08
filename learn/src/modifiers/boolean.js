@@ -508,13 +508,17 @@ function mergeCoplanarPolygons(polygons, protectedPoints, openSource, keepEdge) 
         if (finiteCosts && best && cost > best.cost) break;
         const { oi, hi } = a, { oi: oj, hi: hj } = b;
         if (oi === oj || hi === hj) continue;
+        const indices = [oi, hi, oj, hj].join(',');
+        // On closed meshes the rank is already known before constructing
+        // either loop. Only validate pairs that can improve the winner.
+        if (!openSource && best && cost === best.cost && indices.localeCompare(best.indices) >= 0) continue;
         const first = [...path(outer, oi, oj), ...path(hole, hj, hi)];
         const second = [...path(outer, oj, oi), ...path(hole, hi, hj)];
         if (new Set(first.map(pointKey)).size !== first.length ||
             new Set(second.map(pointKey)).size !== second.length || !simple(first) || !simple(second)) continue;
         const areaA = Math.abs(signedArea(first)), areaB = Math.abs(signedArea(second));
         if (!areaA || !areaB) continue;
-        const option = { first, second, cost, balance: Math.min(areaA, areaB), indices: [oi, hi, oj, hj].join(',') };
+        const option = { first, second, cost, balance: Math.min(areaA, areaB), indices };
         if (!finiteCosts) unbounded.push(option);
         else if (!best || compare(option, best) < 0) best = option;
       }

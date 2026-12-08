@@ -1,12 +1,39 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { diagnose } from '../learn/src/forma-agent/diagnose.js';
+import { createSession } from '../learn/src/forma-agent/session.js';
 import { fromEdit, toEdit } from '../learn/src/mesh.js';
 import { evaluateBoolean } from '../learn/src/modifiers/boolean.js';
 import { cube, cylinder } from '../learn/src/primitives.js';
 import { booleanGoldenCases, booleanGoldenPath, serializeEdit } from './helpers/boolean-golden.mjs';
 
 const golden = JSON.parse(readFileSync(booleanGoldenPath, 'utf8'));
+
+for (const [segments, budgetMs] of [[64, 600], [128, 1200]]) {
+  test(`Exact coaxial difference with ${segments} segments meets the full script budget`, t => {
+    const session = createSession();
+    const source = `units mm
+spacer = cylinder r=6 h=10 segments=${segments} z0=0
+hole = cylinder r=3.2 h=14 segments=${segments} z0=-2
+spacer | +boolean difference hole
+expect spacer solid g=1 size=(12, 12, 10)`;
+    const start = performance.now();
+    const result = session.eval(source);
+    const elapsed = performance.now() - start;
+    assert.equal(result.status, 'OK');
+    const d = diagnose(session.engine.evaluatedMesh('spacer'));
+    assert.equal(d.watertight, true);
+    assert.equal(d.solid, true);
+    assert.equal(d.genus, 1);
+    assert.equal(d.shells, 1);
+    assert.equal(d.degenerateFaces, 0);
+    const expectedMm3 = 10 * (6 ** 2 - 3.2 ** 2) * segments / 2 * Math.sin(2 * Math.PI / segments);
+    assert.ok(Math.abs(d.volume * 1e9 - expectedMm3) < 1e-6);
+    t.diagnostic(`Full evaluation took ${elapsed.toFixed(2)} ms`);
+    assert.ok(elapsed < budgetMs, `Expected under ${budgetMs} ms, took ${elapsed.toFixed(2)} ms`);
+  });
+}
 
 test('Exact cube minus a 32-sided cylinder meets the warm runtime budget', t => {
   const run = booleanGoldenCases['cube-minus-cylinder-32']();
