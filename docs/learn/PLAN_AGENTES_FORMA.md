@@ -262,7 +262,9 @@ Sin esto no se puede decir que hay "mucho éxito".
 
 **Tareas restantes** (8 dic 2026, `codex-astra`, esfuerzo medio, un intento, ya con las correcciones): mesa, estante y taza **3/3**, 2,7 evaluaciones de media, 22 s y ~69 000 tokens por tarea. Con eso las 12 tareas tienen al menos un pase al primer intento (12/12, entre dos corridas y dos cuentas).
 
-Falta: repetir las 12 en una sola corrida con las correcciones; pass@3; la comparación con `execute` JSON crudo; tareas suaves (personaje con Subdivision y Mirror) y referencias de Blender real.
+**Corrida completa** (8 dic 2026, Codex `gpt-6.2-sol`, esfuerzo medio, un intento, con todas las correcciones): **pass@1 11/12**, 2,7 evaluaciones de media (antes 5,9), 40 s y ~167 000 tokens por tarea. 5 tareas salieron a la primera evaluación. La escuadra en L costó 10 evaluaciones. La taza falló por medir 122 mm en X con un tope de 120 que el enunciado no decía: ahora dice que el asa sobresale como mucho 40 mm.
+
+Falta: pass@3; la comparación con `execute` JSON crudo; tareas suaves (personaje con Subdivision y Mirror) y referencias de Blender real.
 
 ### F9 · Después
 

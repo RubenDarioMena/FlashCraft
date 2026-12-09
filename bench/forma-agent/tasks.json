@@ -353,7 +353,7 @@
   {
     "id": "mug",
     "group": "blender",
-    "prompt": "Model a mug as one solid named `mug`, standing on z=0: outer diameter 80 mm, height 95 mm, wall 3 mm, floor 3 mm, open at the top, with a ring-shaped handle on the +X side. The handle must be fused with the body and must not protrude into the cavity.",
+    "prompt": "Model a mug as one solid named `mug`, standing on z=0: outer diameter 80 mm, height 95 mm, wall 3 mm, floor 3 mm, open at the top, with a ring-shaped handle on the +X side that sticks out at most 40 mm from the body. The handle must be fused with the body and must not protrude into the cavity.",
     "checks": [
       {
         "object": "mug",
