@@ -415,3 +415,10 @@ test('number fields read like Blender', () => {
   assert.equal(formatValue({ kind: 'int', unit: 'px' }, 300), '300 px');
   assert.equal(formatValue({ kind: 'float', unit: '', precision: 3 }, 1), '1.000');
 });
+
+test('a Remesh checkbox step (Fix Poles) opens only when the box matches, not on a rounded number', () => {
+  const step = { action: 'set_value', id: 'sculpt.fix_poles', value: true };
+  assert.equal(isSolved({ tool: { fix_poles: false } }, step), false);
+  assert.equal(isSolved({ tool: {} }, step), false);
+  assert.equal(isSolved({ tool: { fix_poles: true } }, step), true);
+});
