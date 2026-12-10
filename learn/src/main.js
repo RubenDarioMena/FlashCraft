@@ -1,3 +1,5 @@
+import { BuildMode } from './build/build-mode.js';
+import { BENCH, judgeBench } from './build/goals.js';
 import { Cursor } from './cursor.js';
 import { forDevice } from './device.js';
 import { tallyText } from './coach/pointer.js';
@@ -24,6 +26,9 @@ const fetchJson = async path => {
 const [catalog, ui] = await Promise.all([fetchJson('index.json'), fetchJson('blender-ui.json')]);
 const home = document.getElementById('home');
 const lessonView = document.getElementById('lesson');
+const buildView = document.getElementById('build');
+// Free builds close a level: a real scene, any order, goals judged on the result.
+const BUILDS = { basics: [{ challenge: BENCH, judge: judgeBench }] };
 const title = document.getElementById('lesson-title');
 const editors = {
   modifiers: new PropertiesEditor(document.getElementById('tabs'), document.getElementById('panel'), ui),
@@ -96,6 +101,27 @@ function lessonCard(lesson) {
   return item;
 }
 
+function buildCard({ challenge }) {
+  const item = document.createElement('li');
+  item.className = 'lesson-card build-card';
+  const heading = document.createElement('h3');
+  heading.textContent = challenge.title.replace(/^Free build: /, '');
+  const progress = lessonProgress(challenge.key);
+  const detail = document.createElement('p');
+  detail.textContent = `Build it your way · ${progress.completed ? 'Done ✓' : 'Not started'}`;
+  detail.classList.toggle('done', Boolean(progress.completed));
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const open = document.createElement('a');
+  open.href = `#/build/${challenge.key}`;
+  open.className = 'primary';
+  open.textContent = progress.completed ? 'Open' : 'Build';
+  open.setAttribute('role', 'button');
+  actions.append(open);
+  item.append(heading, detail, actions);
+  return item;
+}
+
 /** One section per module, in the catalog's order (the pipeline sorts it). */
 function renderHome() {
   const modules = [...new Set(catalog.lessons.map(lesson => lesson.module))];
@@ -114,7 +140,7 @@ function renderHome() {
     header.append(heading, version);
     const list = document.createElement('ul');
     list.className = 'lesson-list';
-    list.append(...catalog.lessons.filter(lesson => lesson.module === module).map(lessonCard));
+    list.append(...catalog.lessons.filter(lesson => lesson.module === module).map(lessonCard), ...(BUILDS[module] ?? []).map(buildCard));
     section.append(header, list);
     return section;
   }));
@@ -154,9 +180,20 @@ async function openLesson(key) {
 async function route() {
   mode?.stop();
   mode = null;
+  buildView.hidden = true;
   const match = location.hash.match(/^#\/lesson\/(.+)$/);
   if (match) {
     await openLesson(decodeURIComponent(match[1]));
+    return;
+  }
+  const build = location.hash.match(/^#\/build\/(.+)$/);
+  const entry = build && Object.values(BUILDS).flat().find(candidate => candidate.challenge.key === decodeURIComponent(build[1]));
+  if (entry) {
+    home.hidden = true;
+    lessonView.hidden = true;
+    title.textContent = entry.challenge.title;
+    mode = new BuildMode({ ...entry, toast });
+    mode.start();
     return;
   }
   lessonView.hidden = true;
