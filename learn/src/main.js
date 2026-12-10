@@ -2,6 +2,7 @@ import { BuildMode } from './build/build-mode.js';
 import { BENCH, judgeBench } from './build/goals.js';
 import { Cursor } from './cursor.js';
 import { DRILL_KEY, DrillMode } from './drill/drill-mode.js';
+import { skillMap } from './skills.js';
 import { forDevice } from './device.js';
 import { tallyText } from './coach/pointer.js';
 import { DualEditor } from './dual-editor.js';
@@ -144,6 +145,37 @@ function drillCard() {
   return item;
 }
 
+/** Level 1's skills, from what was done on this device, each with the best next lesson. */
+function skillPanel() {
+  const panel = document.createElement('section');
+  panel.className = 'skill-map';
+  panel.setAttribute('aria-label', 'Your level 1 skills');
+  const heading = document.createElement('h3');
+  heading.textContent = 'Your skills';
+  const list = document.createElement('ul');
+  list.append(...skillMap(lessonProgress).map(skill => {
+    const row = document.createElement('li');
+    row.dataset.skill = skill.id;
+    row.dataset.state = skill.state;
+    const name = document.createElement('span');
+    name.className = 'skill-name';
+    name.textContent = skill.label;
+    const state = document.createElement('span');
+    state.className = 'skill-state';
+    state.textContent = skill.text;
+    row.append(name, state);
+    if (skill.next) {
+      const link = document.createElement('a');
+      link.href = skill.next.href;
+      link.textContent = skill.next.label;
+      row.append(link);
+    }
+    return row;
+  }));
+  panel.append(heading, list);
+  return panel;
+}
+
 /** One section per module, in the catalog's order (the pipeline sorts it). */
 function renderHome() {
   const modules = [...new Set(catalog.lessons.map(lesson => lesson.module))];
@@ -163,7 +195,7 @@ function renderHome() {
     const list = document.createElement('ul');
     list.className = 'lesson-list';
     list.append(...catalog.lessons.filter(lesson => lesson.module === module).map(lessonCard), ...(BUILDS[module] ?? []).map(buildCard), ...(module === 'basics' ? [drillCard()] : []));
-    section.append(header, list);
+    section.append(header, ...(module === 'basics' ? [skillPanel()] : []), list);
     return section;
   }));
 }
