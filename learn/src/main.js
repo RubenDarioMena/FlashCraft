@@ -1,4 +1,6 @@
 import { Cursor } from './cursor.js';
+import { forDevice } from './device.js';
+import { tallyText } from './coach/pointer.js';
 import { DualEditor } from './dual-editor.js';
 import { LessonBar } from './lesson-bar.js';
 import { AddModifierMenu, HeaderMenu, ModeMenu } from './menu.js';
@@ -51,10 +53,11 @@ const about = document.getElementById('about');
 document.getElementById('about-open').addEventListener('click', () => about.showModal());
 
 function toast(message) {
-  toastNode.textContent = message;
+  toastNode.textContent = forDevice(message);
   toastNode.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastNode.hidden = true; }, 1400);
+  // Explanations are longer than "Not this one yet": leave time to read them.
+  toastTimer = setTimeout(() => { toastNode.hidden = true; }, Math.max(1400, message.length * 55));
 }
 
 const keyOf = lesson => `${lesson.module}/${lesson.example}`;
@@ -65,7 +68,10 @@ function progressText(lesson) {
     if (progress.completed) return { text: 'Watched ✓', done: true };
     return { text: progress.lastStep >= 0 ? `Paused at step ${progress.lastStep + 1}` : 'Not started' };
   }
-  if (progress.completed) return { text: `Done ✓${progress.helps ? ` · ${progress.helps} with help` : ''}`, done: true };
+  if (progress.completed) {
+    const detail = progress.levels?.some(level => level) ? ` · ${tallyText(progress.levels)}` : progress.helps ? ` · ${progress.helps} with help` : '';
+    return { text: `Done ✓${detail}`, done: true };
+  }
   return { text: progress.solved ? `Step ${progress.solved + 1} next` : 'Not started' };
 }
 
