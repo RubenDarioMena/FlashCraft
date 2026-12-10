@@ -274,7 +274,7 @@ test('home groups the lessons by module', async ({ page }) => {
   await expect(page.locator('.module[data-module="basics"] .lesson-card h3')).toHaveText(
     ['Look around', 'Your turn: tower tour', 'Add objects', 'Your turn: add shapes', 'Move, rotate and scale', 'Your turn: arrange blocks',
       'Duplicate and organize', 'Your turn: pillars', 'Object, Edit and Sculpt Mode', 'Your turn: modes', 'Project: table and stool',
-      'Your turn: desk and stool']);
+      'Your turn: desk and stool', 'Park bench', 'Where is it?']);
   await expect(page.locator('.module[data-module="modeling"] .lesson-card h3')).toHaveText(
     ['Points, lines and faces', 'Your turn: select parts', 'Extrude', 'Your turn: extrude a crane', 'Inset and extrude inward',
       'Your turn: a niche', 'Loop cut', 'Your turn: a vase', 'Bevel edges', 'Your turn: round a corner', 'Cut and join',
