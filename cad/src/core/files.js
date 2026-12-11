@@ -1,5 +1,5 @@
 // Keeping and sharing designs on the device. Web: IndexedDB and a download. Inside the Android app
-// (Capacitor): the app's Documents folder through @capacitor/filesystem, already a dependency.
+// (Capacitor): the system share sheet, through @capacitor/filesystem and @capacitor/share.
 const DB = 'flashcraft-cad';
 const STORE = 'designs';
 
@@ -35,10 +35,19 @@ const MIME = { stl: 'model/stl', step: 'model/step', stp: 'model/step', json: 'a
 export async function shareFile(name, bytes) {
   const capacitor = globalThis.Capacitor;
   if (capacitor?.isNativePlatform?.()) {
+    // Write to the app's cache and open the system share sheet: the person picks Files, Drive, a
+    // slicer, mail... No storage permission needed, and it works the same on every Android version.
     const { Filesystem, Directory } = await import('@capacitor/filesystem');
+    const { Share } = await import('@capacitor/share');
     const data = typeof bytes === 'string' ? btoa(unescape(encodeURIComponent(bytes))) : toBase64(bytes);
-    const { uri } = await Filesystem.writeFile({ path: `FlashCraft/${name}`, data, directory: Directory.Documents, recursive: true });
-    return { saved: uri };
+    const { uri } = await Filesystem.writeFile({ path: `export/${name}`, data, directory: Directory.Cache, recursive: true });
+    try {
+      await Share.share({ title: name, files: [uri], dialogTitle: name });
+    } catch (error) {
+      if (/cancel/i.test(String(error?.message ?? error))) return { cancelled: true };
+      throw error;
+    }
+    return { shared: name };
   }
   const extension = name.split('.').pop().toLowerCase();
   const blob = new Blob([bytes], { type: MIME[extension] ?? 'application/octet-stream' });

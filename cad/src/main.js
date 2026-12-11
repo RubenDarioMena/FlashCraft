@@ -1040,7 +1040,7 @@ async function exportFile(id) {
   S.sheet = null; renderUI();
   await guard(async () => {
     const result = id === 'design' ? await shareFile('diseño.json', await cad.save()) : await shareFile(FILE_FORMATS[id], await cad.exportBytes(id));
-    toast(result.saved ? `Guardado en ${result.saved}` : `Descargado ${result.downloaded}`);
+    if (result.downloaded) toast(`Descargado ${result.downloaded}`);
   });
 }
 async function history(step) {

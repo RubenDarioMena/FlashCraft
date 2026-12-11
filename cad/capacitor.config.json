@@ -1,0 +1,10 @@
+{
+  "appId": "io.github.rubendariomena.flashcraft.cad",
+  "appName": "FlashCraft CAD",
+  "webDir": "../dist/cad",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}

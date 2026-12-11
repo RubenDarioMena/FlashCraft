@@ -1,0 +1,14 @@
+{
+  "name": "flashcraft-cad-android",
+  "private": true,
+  "description": "Capacitor shell for the CAD app. Dependencies resolve from the repository root's node_modules: run npm install there, not here.",
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}
