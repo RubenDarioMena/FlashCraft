@@ -4,7 +4,7 @@ android {
     namespace = "io.github.rubendariomena.flashcraft.cad"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "io.github.rubendariomena.flashcraft.cad"
+        applicationId "io.github.rubendariomena.flashcraft.cad.glyph"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

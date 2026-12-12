@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.rubendariomena.flashcraft.cad",
-  "appName": "FlashCraft CAD",
+  "appId": "io.github.rubendariomena.flashcraft.cad.glyph",
+  "appName": "CAD Original",
   "webDir": "../dist/cad",
   "android": {
     "allowMixedContent": false,

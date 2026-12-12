@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">FlashCraft CAD</string>
-    <string name="title_activity_main">FlashCraft CAD</string>
-    <string name="package_name">io.github.rubendariomena.flashcraft.cad</string>
-    <string name="custom_url_scheme">io.github.rubendariomena.flashcraft.cad</string>
+    <string name="app_name">CAD Original</string>
+    <string name="title_activity_main">CAD Original</string>
+    <string name="package_name">io.github.rubendariomena.flashcraft.cad.glyph</string>
+    <string name="custom_url_scheme">io.github.rubendariomena.flashcraft.cad.glyph</string>
 </resources>
