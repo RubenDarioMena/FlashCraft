@@ -1,4 +1,4 @@
-// Glyph: the touch CAD editor. Illustrated tools in a thumb-zone dock, contextual bars on what you
+// FlashCraft CAD: touch editor with a contextual tool panel. Illustrated tools in a thumb-zone dock, contextual bars on what you
 // tap, values edited on the model (drag a tag, tap it for an expression keypad) and a 2D sketch
 // mode with live dimensions, constraint glyphs and a degrees-of-freedom count. Every edit goes
 // through CadClient to the engine; this file only draws and turns touches into commands.
@@ -14,7 +14,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const nfmt = n => fmt(n).replace('-', '−');
 const thousands = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const app = $('#app');
-const W = () => app.clientWidth, H = () => app.clientHeight;
+const W = () => $('#gl').clientWidth, H = () => $('#gl').clientHeight;
 
 // ================================================================ catalogue
 // [id, name, what it does, how to use it, works now]
@@ -65,7 +65,7 @@ const INPUT_LABEL = { Distance: 'Distancia', Radius: 'Radio', Diameter: 'Diámet
 
 // ================================================================ state
 const S = {
-  ready: false, busy: 0, mode: 'model', sel: null, selPt: null, tool: null, sk: null, kp: null, sheet: null,
+  filter: 'auto', ready: false, busy: 0, mode: 'model', sel: null, selPt: null, tool: null, sk: null, kp: null, sheet: null,
   browser: false, open: {}, display: 'shaded', grid: true, glyphs: true, mcard: null, saved: true,
 };
 const cad = new CadClient();
@@ -104,13 +104,18 @@ let saveTimer = 0;
 cad.addEventListener('change', ({ detail }) => {
   view.setMeshes(detail.meshes);
   applyDisplay();
-  S.saved = false;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    try { await autosave.write(await cad.save()); S.saved = true; if (S.ready && S.mode === 'model') renderTop(); } catch (error) { console.warn('[cad] autosave failed', error); }
-  }, 1200);
+  scheduleSave();
   if (S.ready) renderUI();
 });
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  if (S.tool?.cp != null) return;
+  S.saved = false;
+  saveTimer = setTimeout(async () => {
+    if (S.tool?.cp != null) return;
+    try { await autosave.write(await cad.save()); S.saved = true; if (S.ready && S.mode === 'model') renderTop(); } catch (error) { console.warn('[cad] autosave failed', error); }
+  }, 1200);
+}
 
 // The part a new user lands on: a plate driven by named parameters, so every value is editable.
 async function buildDemo() {
@@ -137,7 +142,7 @@ function applyDisplay() {
   const sketching = S.mode === 'sketch';
   for (const body of view.bodies.children) {
     const m = body.material;
-    m.color.set(0xCAD3E0);
+    m.color.set(0xA9BDD8);
     m.visible = S.display !== 'wire';
     m.transparent = sketching || S.display === 'xray';
     m.opacity = sketching ? 0.35 : S.display === 'xray' ? 0.38 : 1;
@@ -149,6 +154,10 @@ function applyDisplay() {
 }
 view.addEventListener('render', () => { drawOverlay(); placeTags(); drawCube(); });
 new ResizeObserver(() => renderUI()).observe(app);
+// Reframe only when the controls move to another side of the canvas.
+matchMedia('(min-width: 620px) and (orientation: landscape)').addEventListener('change', () => {
+  if (S.ready) { view.resize(); view.fit(false); }
+});
 
 // ================================================================ view cube
 const CUBE_FACES = [
@@ -411,7 +420,10 @@ function placeTags() {
   let mc = $('#mcard');
   if (S.mcard) {
     if (!mc) { mc = document.createElement('div'); mc.id = 'mcard'; mc.className = 'mcard'; layer.appendChild(mc); }
-    mc.innerHTML = S.mcard.html; mc.style.left = Math.max(110, Math.min(W() - 110, S.mcard.x)) + 'px'; mc.style.top = Math.max(150, S.mcard.y - 18) + 'px';
+    mc.innerHTML = S.mcard.html;
+    const margin = mc.offsetWidth / 2 + 6;
+    mc.style.left = Math.max(margin, Math.min(W() - margin, S.mcard.x)) + 'px';
+    mc.style.top = Math.max(68 + mc.offsetHeight, S.mcard.y - 18) + 'px';
   } else mc?.remove();
 }
 // Drag a tag sideways to change its value; a tap opens the keypad. Engine runs are coalesced: while
@@ -526,7 +538,7 @@ async function startTool(kind, params, extra = {}) {
   if (S.tool) await cancelTool();
   closeOverlays();
   const cmd = { extrude: 'solid.extrude', fillet: 'solid.fillet', chamfer: 'solid.chamfer', hole: 'solid.hole', shell: 'solid.shell', pushpull: 'solid.press_pull' }[kind];
-  S.sel = null; S.mcard = null; view.setSelection([]);
+  clearPick();
   if (!cmd) { S.tool = { kind, ...extra }; renderUI(); return; }
   const cp = await guard(() => cad.query('edit.checkpoint'));
   if (!cp) return;
@@ -569,7 +581,7 @@ async function applyTool() {
   await runChain;
   if (t.cmd && (t.err || !t.ran)) return toast(t.err || 'Aún no hay nada que aplicar');
   if (t.cp != null) await guard(() => cad.query('edit.restore_checkpoint', { checkpoint: t.cp, forget: true }));
-  S.tool = null; S.sel = null;
+  S.tool = null; clearPick(); scheduleSave();
   renderUI();
   if (t.name) toast(`${t.name} aplicado`, true);
 }
@@ -589,7 +601,7 @@ async function editFeature(name) {
   if (!info.inputs?.length) return toast('Esta operación no tiene valores editables aquí');
   if (S.tool) await cancelTool();
   const cp = await guard(() => cad.query('edit.checkpoint')); if (!cp) return;
-  S.browser = W() > 600 ? S.browser : false;
+  S.browser = false; clearPick();
   S.tool = { kind: 'edit', name, type: entry.type, inputs: info.inputs, cp: cp.checkpoint, err: info.error };
   renderUI();
 }
@@ -606,7 +618,8 @@ function inputSpec(input) {
 
 // ================================================================ taps on the model
 view.addEventListener('tap', ({ detail: { x, y } }) => {
-  if (!S.ready || S.kp) return;
+  if (!S.ready || S.sheet) return;
+  if (S.browser) { S.browser = false; return renderBrowser(); }
   const r = $('#gl').getBoundingClientRect(), lx = x - r.left, ly = y - r.top;
   hideTip();
   if (S.mode === 'sketch') return tapSketch(lx, ly);
@@ -635,12 +648,19 @@ view.addEventListener('tap', ({ detail: { x, y } }) => {
     return runTool();
   }
   if (t?.kind === 'hole') { const p = view.pick(x, y, 'face'); if (!p) return; t.params.position = p.point; return runTool(); }
-  if (t?.kind === 'measure') { const p = view.pick(x, y, 'auto'); S.sel = p; view.setSelection(p ? [p] : []); return showMeasure(p, lx, ly); }
+  if (t?.kind === 'measure') { const p = view.pick(x, y, S.filter); S.sel = p; view.setSelection(p ? [p] : []); return showMeasure(p, lx, ly); }
   if (t) return;
-  const p = view.pick(x, y, 'auto');
+  const p = view.pick(x, y, S.filter);
   S.sel = p; S.selPt = p ? [lx, ly] : null;
+  S.pickProjection = view.camera.projectionMatrix.clone();
+  S.pickCamera = view.camera.matrixWorld.clone();
   view.setSelection(p ? [p] : []);
   renderUI();
+});
+// A selection's screen coordinates become stale after orbiting or zooming.
+view.addEventListener('render', () => {
+  if (!S.selPt || S.mode !== 'model' || S.tool) return;
+  if (!view.camera.projectionMatrix.equals(S.pickProjection) || !view.camera.matrixWorld.equals(S.pickCamera)) S.selPt = null;
 });
 view.addEventListener('doubletap', () => { if (S.mode === 'model' && !S.tool) view.fit(); });
 
@@ -657,6 +677,10 @@ async function showMeasure(p, x, y) {
   S.mcard = { html, x, y }; renderUI();
 }
 
+function clearPick() {
+  S.sel = S.selPt = S.mcard = null;
+  view.setSelection([]);
+}
 function quickActions(p) {
   if (!p) return [];
   const A = (ic, label, act) => ({ ic, label, act });
@@ -666,11 +690,11 @@ function quickActions(p) {
 
 async function activateTool(id) {
   const info = toolInfo(id);
-  if (S.sheet === 'alltools') S.sheet = null;
+  if (S.sheet === 'alltools') { S.sheet = null; renderSheet(); }
   if (!info[4]) return showTip(id, true);
   if (S.mode === 'sketch') return setSkTool(id);
   const sel = S.sel;
-  const pick = (kind, msg) => { S.tool = { kind: kind + '-pick' }; S.sel = null; view.setSelection([]); renderUI(); toast(msg); };
+  const pick = (kind, msg) => { S.tool = { kind: kind + '-pick' }; clearPick(); renderUI(); toast(msg); };
   switch (id) {
     case 'sketch': if (sel?.kind === 'face') return enterSketch({ plane: { face: sel.point }, onFace: true }); return startTool('plane');
     case 'extrude': return extrudeLastSketch();
@@ -716,7 +740,7 @@ async function enterSketch(target) {
   });
   if (!ok) return;
   const { data, frame } = await sketchFrame();
-  S.mode = 'sketch'; S.sel = null; S.browser = false; view.setSelection([]);
+  S.mode = 'sketch'; clearPick(); S.browser = false;
   S.sk = { name: data.name, frame, data, glyphs: [], tool: null, pts: [], sel: [], cur: null, isNew: !target.edit, onFace: !!target.onFace, created: [] };
   await refreshSketch();
   view.panOnly = true;
@@ -850,31 +874,40 @@ async function applyConstraint(k) {
 // ================================================================ rendering
 function renderUI() {
   if (!S.ready) return;
-  renderTop(); renderRail(); renderBrowser(); renderBottom(); renderCtx(); renderSheet(); renderStatus();
+  renderTop(); renderRail(); renderBrowser(); renderBottom(); renderSheet(); renderStatus();
   view.requestRender();
+}
+const brand = `<svg class="brand" viewBox="0 0 36 36" aria-hidden="true">
+  <path fill="#75caff" d="M18 1 34 10 18 19 2 10Z"/>
+  <path fill="#317dff" d="M2 10 18 19 18 35 2 26Z"/>
+  <path fill="#1555d5" d="M18 19 34 10 34 26 18 35Z"/>
+  <path fill="white" d="M19 5 8 14 16 17 13 26 28 14 20 12 24 8Z"/>
+</svg>`;
+const headerLabels = { browser: 'Modelo', params: 'Parámetros', export: 'Archivo' };
+function action(act, ic, label, attrs = '') {
+  return `<button class="ib" data-act="${act}" aria-label="${label}" title="${label}" ${attrs}>${glyph(ic)}${headerLabels[act] ?? ''}</button>`;
 }
 function renderTop() {
   const el = $('#top');
-  el.style.maxWidth = S.mode === 'sketch' ? 'calc(100% - 24px)' : '';
   if (S.mode === 'sketch') {
-    const d = S.sk.data, n = d.curves.filter(c => !c.construction).length;
-    el.innerHTML = `<div class="card skpill">${icon('sketch')}<div style="min-width:0"><b style="font-size:14px;font-weight:650">${esc(S.sk.name)}</b><small style="display:block;font-size:11.5px;color:var(--muted);white-space:nowrap">${d.profiles?.length ?? 0} perfiles</small></div>`
-      + (n ? `<span class="dof ${d.dof ? '' : 'ok'}">${d.dof ? d.dof + ' libres' : 'Definido'}</span>` : '')
-      + `<button class="ib" data-act="glyphs" aria-pressed="${S.glyphs}" aria-label="Mostrar restricciones">${glyph(S.glyphs ? 'eye' : 'eyeOff')}</button>`
-      + `<button class="ib" data-act="sk-cancel" aria-label="Descartar cambios del croquis">${glyph('x')}</button></div>`;
+    const d = S.sk.data, n = d.profiles?.length ?? 0;
+    el.innerHTML = `${icon('sketch')}<div class="title"><b>Croquis</b><small>${n} ${n === 1 ? 'perfil' : 'perfiles'}</small></div>
+      ${d.curves.length ? `<span class="dof ${d.dof ? '' : 'ok'}">${d.dof ? d.dof + ' libres' : 'Definido'}</span>` : ''}
+      ${action('glyphs', S.glyphs ? 'eye' : 'eyeOff', 'Mostrar restricciones', `aria-pressed="${S.glyphs}"`)}
+      ${action('sk-cancel', 'x', 'Descartar cambios del croquis')}`;
     return;
   }
   const n = cad.timeline.length;
-  el.innerHTML = `<div class="card"><button class="ib" data-act="browser" aria-pressed="${S.browser}" aria-label="Navegador del modelo">${glyph('tree')}</button></div>`
-    + `<div class="card doc"><div class="t"><b>Diseño</b><small>${S.saved ? 'Guardado' : 'Guardando…'}${n ? ' · ' + n + (n === 1 ? ' operación' : ' operaciones') : ''}</small></div></div>`;
+  const save = S.tool?.cp != null ? 'Vista previa' : S.saved ? 'Guardado' : 'Guardando…';
+  el.innerHTML = `${brand}<div class="title"><b>FlashCraft <span>CAD</span></b>
+    <small>${save} · ${n} ${n === 1 ? 'operación' : 'operaciones'}</small></div>
+    ${S.tool ? '' : action('browser', 'tree', 'Navegador del modelo', `aria-pressed="${S.browser}"`)
+      + action('params', 'sliders', 'Parámetros') + action('export', 'share', 'Archivo y exportar')}`;
 }
 function renderRail() {
   const el = $('#rail');
-  el.style.display = S.mode === 'sketch' ? 'none' : '';
-  el.innerHTML = `<button class="ib" data-act="fit" aria-label="Encuadrar">${glyph('home')}</button>`
-    + `<button class="ib" data-act="params" aria-label="Parámetros">${glyph('sliders')}</button>`
-    + `<button class="ib" data-act="display" aria-label="Visualización">${glyph('layers')}</button>`
-    + `<button class="ib" data-act="export" aria-label="Archivo y exportar">${glyph('share')}</button>`;
+  el.hidden = S.mode === 'sketch';
+  el.innerHTML = action('fit', 'fit', 'Encuadrar') + action('display', 'layers', 'Visualización');
 }
 function renderBrowser() {
   const el = $('#browser');
@@ -894,31 +927,50 @@ function renderBrowser() {
   if (marker < (st.timeline?.length ?? 0)) h += `<div class="rowacts"><button class="chipbtn" data-act="roll-end">Reconstruir hasta el final</button></div>`;
   el.innerHTML = h;
 }
-// The dock holds the tools that work now; the grid button lists every tool, coming ones included.
-function toolButtons(groups, active) {
-  let h = '';
-  groups.map(([g, items]) => [g, items.filter(t => t[4])]).filter(([, items]) => items.length).forEach(([, items], gi) => {
-    if (gi) h += '<span class="sep"></span>';
-    for (const [id, name] of items) h += `<button class="tb" data-act="tool" data-id="${id}" aria-label="${name}" aria-pressed="${active === id}">${icon(id)}</button>`;
-  });
-  return h;
+function dockButton({act, ic, label, id = '', short = label, active = false}) {
+  return `<button class="tb" data-act="${act}" data-id="${id}" data-ic="${ic}"
+    aria-label="${esc(label)}" aria-pressed="${active}">${icon(ic)}<span>${esc(short)}</span></button>`;
 }
 function renderBottom() {
-  const sk = S.mode === 'sketch', t = S.tool;
-  const ur = `<div class="card ur"><button class="ib" data-act="undo" aria-label="Deshacer" ${cad.canUndo && !t ? '' : 'disabled'}>${glyph('undo')}</button><button class="ib" data-act="redo" aria-label="Rehacer" ${cad.canRedo && !t ? '' : 'disabled'}>${glyph('redo')}</button></div>`;
-  let fab = '';
-  if (sk) fab = `<button class="fab done" data-act="sk-finish" aria-label="Terminar croquis">${glyph('check')}</button>`;
-  else if (!t) fab = `<button class="fab" data-act="fab-sketch" aria-label="Nuevo croquis">${glyph('pencil')}</button>`;
-  $('#rowbar').innerHTML = (t && !sk ? '<span></span>' : ur) + '<div id="status"></div>' + (fab || '<span style="width:58px"></span>');
-  const dw = $('#dockwrap');
-  if (t && !sk) { dw.innerHTML = toolBar(); return; }
-  dw.innerHTML = `<div id="dock" class="card"><div id="tools">${toolButtons(sk ? SKETCH_TOOLS : MODEL_TOOLS, sk ? S.sk.tool : null)}</div><button class="more" data-act="alltools" aria-label="Todas las herramientas">${glyph('grid')}</button></div>`;
+  const sk = S.mode === 'sketch' ? S.sk : null, t = S.tool;
+  const row = $('#rowbar'), dw = $('#dockwrap');
+  if (t && !sk) { row.innerHTML = ''; dw.innerHTML = toolBar(); return; }
+  const undo = action('undo', 'undo', 'Deshacer', cad.canUndo ? '' : 'disabled');
+  const redo = action('redo', 'redo', 'Rehacer', cad.canRedo ? '' : 'disabled');
+  const filters = [['auto', 'Auto'], ['face', 'Caras'], ['edge', 'Aristas']].map(([v, label]) =>
+    `<button data-act="filter" data-id="${v}" aria-pressed="${S.filter === v}">${label}</button>`).join('');
+  row.innerHTML = `<div class="card ur">${undo}${redo}</div>` + (sk
+    ? `<button class="finish" data-act="sk-finish" aria-label="Terminar croquis">${glyph('check')}Terminar</button>`
+    : `<div class="card filters" role="group" aria-label="Filtro de selección">${filters}</div>`);
+  const chosen = sk ? sk.sel.length && !sk.tool : S.sel;
+  let items, heading = '', dismiss = '';
+  if (chosen) {
+    if (sk) {
+      heading = sk.sel.length === 1 ? '1 elemento seleccionado' : sk.sel.length + ' elementos seleccionados';
+      items = constraintChips().map(k => ({ ic: CONSTRAINTS[k][0], label: CONSTRAINTS[k][1], act: 'con', id: k }));
+    } else {
+      heading = S.sel.kind === 'edge' ? 'Arista seleccionada' : 'Cara seleccionada';
+      const labels = { 'q-sketch': 'Croquis', 'q-pushpull': 'Empujar', 'q-shell': 'Vaciar' };
+      items = quickActions(S.sel).map(item => ({...item, short: labels[item.act] ?? item.label}));
+    }
+    dismiss = action('deselect', 'x', 'Quitar selección');
+  } else {
+    const ids = sk ? ['line', 'rect', 'circle', 'dimension'] : ['sketch', 'extrude', 'hole', 'measure'];
+    if (sk?.tool && !ids.includes(sk.tool)) ids[3] = sk.tool;
+    items = ids.map(id => ({act: 'tool', ic: id, id, label: toolInfo(id)[1], short: id === 'rect' ? 'Rectáng.' : toolInfo(id)[1], active: sk?.tool === id}));
+    if (sk?.tool) dismiss = action('sk-stop', 'x', 'Dejar herramienta');
+  }
+  const more = `<button class="tb more" data-act="alltools" aria-label="Todas las herramientas">${glyph('grid')}Más</button>`;
+  dw.innerHTML = `<div id="dock" class="${chosen ? 'chosen' : sk ? 'drawing' : 'model'}">
+    <div class="guide"><div id="status" role="status">${heading}</div>${dismiss}</div>
+    <div id="tools" class="${items.length > 5 ? 'many' : ''}">${items.map(dockButton).join('')}${chosen ? '' : more}</div></div>`;
 }
 function toolBar() {
   const t = S.tool, kindIcon = t.kind.replace('-pick', '').replace('pushpull', 'extrude');
   const info = toolInfo(t.kind === 'edit' ? featureLook(t.type)[1] : kindIcon);
   let opts = '', hint = info[3], title = info[1];
-  const o = (act, id, ic, label, on) => `<button class="opt" data-act="${act}" data-id="${id}" aria-pressed="${!!on}" aria-label="${label}">${icon(ic)}</button>`;
+  const optionNames = { join: 'Unir', cut: 'Cortar', new: 'Nuevo', flip: 'Invertir' };
+  const o = (act, id, ic, label, on) => `<button class="opt" data-act="${act}" data-id="${id}" aria-pressed="${!!on}" aria-label="${label}">${icon(ic)}${optionNames[id || ic] ?? label}</button>`;
   if (t.kind === 'extrude') {
     const op = t.params.operation, any = cad.state?.bodies?.length > 0;
     opts = (any ? o('ex-op', 'join', 'join', 'Unir al cuerpo', op === 'join') + o('ex-op', 'cut', 'cut', 'Cortar', op === 'cut') : '') + o('ex-op', 'new', 'newBody', 'Cuerpo nuevo', op === 'new') + o('ex-flip', '', 'flip', 'Invertir dirección', t.flipped);
@@ -941,13 +993,23 @@ function toolBar() {
   if (t.warn) hint = `<span style="color:#B26B00">${esc(t.warn)}</span>`;
   if (t.err) hint = `<span style="color:var(--red)">⚠ ${esc(t.err)}</span>`;
   const needsApply = t.cp != null;
-  const head = `<div class="ti">${icon(t.kind === 'edit' ? featureLook(t.type)[1] : t.kind === 'plane' ? 'sketch' : kindIcon)}<div style="min-width:0"><b>${esc(title)}</b><small>${hint}</small></div></div>`;
-  const go = `<button class="go no" data-act="tool-cancel" aria-label="${needsApply ? 'Cancelar' : 'Cerrar'}">${glyph('x')}</button>` + (needsApply ? `<button class="go yes" data-act="tool-apply" aria-label="Aplicar" ${t.err ? 'disabled' : ''}>${glyph('check')}</button>` : '');
-  if (opts && W() < 430) return `<div class="card optrow">${opts}</div><div class="card toolbar">${head}${go}</div>`;
-  return `<div class="card toolbar">${head}${opts ? `<div class="opts">${opts}</div>` : ''}${go}</div>`;
+  const head = `<div class="ti">${icon(t.kind === 'edit' ? featureLook(t.type)[1] : t.kind === 'plane' ? 'sketch' : kindIcon)}<div><b>${esc(title)}</b><small role="status">${hint}</small></div></div>`;
+  const spec = toolSpecs()[0];
+  let field = '';
+  if (spec) {
+    const ex = String(spec.get());
+    const locked = !Number.isFinite(spec.val) || !/^-?(\d+\.?\d*|\.\d+)$/.test(ex);
+    const adjust = (sign, label, ic) => action('nudge', ic, label + ' 0,5 mm', `data-id="${sign}" ${locked ? 'disabled' : ''}`);
+    field = `<div class="stepper">${adjust(-1, 'Restar', 'minus')}
+      <button data-act="value" aria-label="Editar ${esc(spec.label)}"><span>${esc(spec.label)}</span><b>${locked ? esc(ex) : nfmt(spec.val)} <small>mm</small></b>${glyph('pencil')}</button>
+      ${adjust(1, 'Sumar', 'plus')}</div>`;
+  }
+  const go = `<div class="actions"><button class="go no" data-act="tool-cancel">${needsApply ? 'Cancelar' : 'Cerrar'}</button>`
+    + (needsApply ? `<button class="go yes" data-act="tool-apply" ${t.err ? 'disabled' : ''}>${glyph('check')}Aplicar</button>` : '') + '</div>';
+  return `<div class="toolbar">${head}${opts ? `<div class="opts">${opts}</div>` : ''}${field}${go}</div>`;
 }
 function renderStatus() {
-  const el = $('#status'); if (!el) return;
+  const el = $('#status'); if (!el || el.textContent) return;
   let s = '';
   if (S.mode === 'sketch') {
     const sk = S.sk, t = sk.tool, n = sk.pts.length;
@@ -958,32 +1020,16 @@ function renderStatus() {
     else if (t === 'skFillet') s = 'Toca una <b>esquina</b>';
     else if (t) s = 'Toca una <b>curva</b>';
     else if (!sk.sel.length) s = sk.data.curves.length ? 'Toca una curva para ver sus <b>restricciones</b>' : 'Elige una herramienta de <b>dibujo</b>';
-  } else if (!S.tool) s = S.sel ? '' : 'Toca una <b>cara</b> o una <b>arista</b>';
+  } else if (!S.tool) s = !view.bodies.children.length ? 'Empieza con un <b>croquis</b>' :
+    S.filter === 'face' ? 'Toca una <b>cara</b>' : S.filter === 'edge' ? 'Toca una <b>arista</b>' : 'Toca una <b>cara</b> o una <b>arista</b>';
   el.innerHTML = s;
-}
-function renderCtx() {
-  const el = $('#ctx');
-  let items = [], label = '';
-  if (S.mode === 'model' && !S.tool && S.sel) { items = quickActions(S.sel); label = `${S.sel.kind === 'edge' ? 'Arista' : 'Cara'} de ${esc(S.sel.body)}`; }
-  if (S.mode === 'sketch' && S.sk.sel.length && !S.sk.tool) {
-    const names = { line: 'Línea', circle: 'Círculo', point: 'Punto' };
-    label = S.sk.sel.map(id => (S.sk.data.curves.find(q => q.id === id)?.type === 'arc' ? 'Arco' : names[skKind(id)])).join(' + ');
-    items = constraintChips().map(k => ({ ic: CONSTRAINTS[k][0], label: CONSTRAINTS[k][1], act: 'con', id: k }));
-  }
-  if (!items.length && !label) { el.hidden = true; return; }
-  el.hidden = false;
-  el.innerHTML = `<div class="ctxlbl">${label}</div>` + (items.length ? `<div class="card ctxbar">${items.map(it => `<button class="tb" data-act="${it.act}" data-id="${it.id || ''}" data-ic="${it.ic}" aria-label="${esc(it.label)}">${icon(it.ic)}</button>`).join('')}</div>` : '');
-  const w = el.offsetWidth, h = el.offsetHeight;
-  let x, y;
-  if (S.mode === 'model' && S.selPt) { x = S.selPt[0] - w / 2; y = S.selPt[1] - h - 34; if (y < 70) y = S.selPt[1] + 34; }
-  else { x = (W() - w) / 2; y = H() - 160 - h; }
-  x = Math.max(8, Math.min(W() - w - 8, x)); y = Math.max(64, Math.min(H() - 170 - h, y));
-  el.style.left = x + 'px'; el.style.top = y + 'px';
 }
 function renderSheet() {
   const sh = $('#sheet'), sc = $('#scrim');
-  if (!S.sheet) { sh.hidden = true; sc.hidden = true; return; }
-  sh.hidden = false; sc.hidden = S.sheet === 'keypad';
+  if (!S.sheet) { sh.dataset.page = ''; sh.hidden = true; sc.hidden = true; return; }
+  sh.hidden = false; sc.hidden = false;
+  if (sh.dataset.page !== S.sheet) sh.scrollTop = 0;
+  sh.dataset.page = S.sheet;
   const head = (g, title) => `<div class="sh">${g}<b>${title}</b><button class="ib" data-act="sheet-close" aria-label="Cerrar">${glyph('x')}</button></div>`;
   if (S.sheet === 'keypad') {
     const kp = S.kp, r = kpEval(kp.expr), s = kp.spec;
@@ -1017,17 +1063,17 @@ function renderSheet() {
     sh.innerHTML = head(glyph('share'), 'Archivo')
       + `<div class="expgrid">${b('fileStl', 'stl', 'STL', 'Malla para imprimir')}${b('file3mf', '3mf', '3MF', 'Malla con unidades')}${b('fileStep', 'step', 'STEP', 'Sólido para otro CAD')}${b('print3d', 'design', 'Diseño', 'Guardar para seguir editando')}</div>`
       + `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><label class="chipbtn">${glyph('plus')}Abrir diseño<input type="file" id="openfile" accept=".json,.sc,application/json" hidden></label><button class="chipbtn" data-act="demo">Pieza de ejemplo</button><button class="chipbtn danger" data-act="new">${glyph('trash')}Diseño vacío</button></div>`;
-    $('#openfile').onchange = async e => { const file = e.target.files[0]; if (!file) return; S.sheet = null; await guard(async () => { await cad.load(await file.text()); view.fit(); }); renderUI(); };
+    $('#openfile').onchange = async e => { const file = e.target.files[0]; if (!file) return; S.sheet = null; await guard(async () => { clearPick(); await cad.load(await file.text()); view.fit(); }); renderUI(); };
     return;
   }
   if (S.sheet === 'alltools') {
-    const groups = S.mode === 'sketch' ? SKETCH_TOOLS : MODEL_TOOLS;
+    const groups = (S.mode === 'sketch' ? SKETCH_TOOLS : MODEL_TOOLS)
+      .map(([name, items]) => [name, items.filter(i => i[4])]).filter(([, items]) => items.length);
     sh.innerHTML = head(glyph('grid'), S.mode === 'sketch' ? 'Herramientas de croquis' : 'Herramientas')
-      + groups.map(([g, items]) => `<div class="allgrp">${g}</div><div class="allgrid">${items.map(([id, name, , , live]) => `<button class="allbtn ${live ? '' : 'na'}" data-act="tool" data-id="${id}">${icon(id)}${name}</button>`).join('')}</div>`).join('')
-      + (S.mode === 'sketch' ? `<div class="allgrp">Restricciones (salen al tocar curvas)</div><div class="allgrid">${['H', 'V', 'coin', 'conc', 'tan', 'perp', 'par', 'eq', 'mid', 'coll', 'fix'].map(k => `<div class="allbtn">${icon(CONSTRAINTS[k][0])}${CONSTRAINTS[k][1]}</div>`).join('')}</div>` : '');
+      + groups.map(([g, items]) => `<div class="allgrp">${g}</div><div class="allgrid">${items.map(([id, name]) => `<button class="allbtn" data-act="tool" data-id="${id}">${icon(id)}${name}</button>`).join('')}</div>`).join('');
   }
 }
-function closeOverlays() { S.sheet = null; S.kp = null; hideTip(); }
+function closeOverlays() { S.sheet = null; S.kp = null; S.browser = false; hideTip(); }
 
 // ================================================================ actions
 let toastT = 0;
@@ -1045,6 +1091,7 @@ async function exportFile(id) {
 }
 async function history(step) {
   if (S.tool) return;
+  clearPick();
   await guard(() => (step < 0 ? cad.undo() : cad.redo()));
   if (S.mode === 'sketch') await refreshSketch(); else renderUI();
 }
@@ -1053,22 +1100,42 @@ app.addEventListener('click', async e => {
   if (b._lp) { b._lp = false; return; }
   const a = b.dataset.act, id = b.dataset.id, sel = S.sel;
   switch (a) {
+    case 'filter':
+      S.filter = id;
+      if (S.selPt) {
+        const r = $('#gl').getBoundingClientRect();
+        S.sel = view.pick(S.selPt[0] + r.left, S.selPt[1] + r.top, id);
+        view.setSelection(S.sel ? [S.sel] : []);
+      } else if (S.sel && id !== 'auto' && id !== S.sel.kind) clearPick();
+      return renderUI();
+    case 'deselect':
+      if (S.sk) S.sk.sel = [];
+      clearPick(); return renderUI();
+    case 'sk-stop': return setSkTool(null);
+    case 'value': return openKeypad(toolSpecs()[0]);
+    case 'nudge': {
+      const s = toolSpecs()[0];
+      if (!s) return;
+      const v = s.val + Number(id) * 0.5;
+      return s.set(fmt(s.signed ? v : Math.max(s.min, v)));
+    }
     case 'undo': return history(-1);
     case 'redo': return history(1);
     case 'browser': S.browser = !S.browser; return renderUI();
     case 'fit': return view.fit();
-    case 'params': case 'display': case 'export': case 'alltools': S.sheet = a; return renderUI();
+    case 'params': case 'display': case 'export': case 'alltools': S.browser = false; S.sheet = a; return renderUI();
     case 'sheet-close': S.sheet = null; return renderUI();
     case 'cube': view.view(b.dataset.n.split(',').map(Number)); return view.fit();
     case 'tool': return activateTool(id);
-    case 'fab-sketch': return activateTool('sketch');
     case 'sk-finish': return finishSketch();
-    case 'sk-cancel': return cancelSketch();
+    case 'sk-cancel':
+      if (!S.sk.data.curves.length || confirm('¿Descartar los cambios del croquis?')) return cancelSketch();
+      return;
     case 'glyphs': S.glyphs = !S.glyphs; return renderUI();
     case 'grid': S.grid = !S.grid; applyDisplay(); return renderUI();
     case 'disp': S.display = id; applyDisplay(); return renderUI();
     case 'tool-apply': return applyTool();
-    case 'tool-cancel': if (S.tool?.cp != null) return cancelTool(); S.tool = null; S.mcard = null; view.setSelection([]); return renderUI();
+    case 'tool-cancel': if (S.tool?.cp != null) return cancelTool(); S.tool = null; clearPick(); return renderUI();
     case 'ex-op': {
       const t = S.tool; t.params.operation = id;
       t.params.direction = (id === 'cut' && t.onFace) !== t.flipped ? 'negative' : 'positive';
@@ -1112,12 +1179,17 @@ app.addEventListener('click', async e => {
       return guard(async () => { await cad.run('parameters.add', { name: 'P' + i, expression: '10', comment: 'Nuevo' }); renderUI(); });
     }
     case 'exp': return exportFile(id);
-    case 'demo': S.sheet = null; await guard(buildDemo); view.fit(); return renderUI();
-    case 'new': S.sheet = null; await guard(async () => { await cad.reset(); await autosave.clear(); }); return renderUI();
+    case 'demo': clearPick(); S.sheet = null; await guard(buildDemo); view.fit(); return renderUI();
+    case 'new':
+      if (cad.timeline.length && !confirm('¿Reemplazar el diseño actual por uno vacío?')) return;
+      clearPick(); S.sheet = null;
+      await guard(async () => { await cad.reset(); await autosave.clear(); });
+      return renderUI();
   }
 });
-$('#scrim').addEventListener('click', () => { S.sheet = null; renderUI(); });
+$('#scrim').addEventListener('click', () => { if (S.kp) return kpCancel(); S.sheet = null; renderUI(); });
 window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !S.kp && (S.sheet || S.browser)) { closeOverlays(); renderUI(); return; }
   if (S.kp) {
     if (/^[\d.+\-*/()]$/.test(e.key) || /^[A-Za-z_]$/.test(e.key)) { kpInput(e.key); e.preventDefault(); }
     else if (e.key === 'Backspace') kpInput('back');
@@ -1125,7 +1197,7 @@ window.addEventListener('keydown', e => {
     else if (e.key === 'Escape') kpCancel();
     return;
   }
-  if (e.key === 'Escape') { if (S.tool) cancelTool(); else if (S.mode === 'sketch' && S.sk.tool) setSkTool(null); else if (S.sel) { S.sel = null; view.setSelection([]); renderUI(); } }
+  if (e.key === 'Escape') { if (S.tool) cancelTool(); else if (S.mode === 'sketch' && S.sk.tool) setSkTool(null); else if (S.sel) { clearPick(); renderUI(); } }
   if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); history(e.shiftKey ? 1 : -1); }
   if ((e.key === 'Delete' || e.key === 'Backspace') && S.mode === 'sketch' && S.sk.sel.length) applyConstraint('del');
 });

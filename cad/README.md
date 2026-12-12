@@ -2,7 +2,7 @@
 
 Editor CAD paramétrico táctil para FlashCraft. El motor es SolidCraft, sin su interfaz, compilado a WebAssembly. La interfaz es propia y táctil.
 
-Estado: **interfaz Glyph sobre el motor real**. Croquis con cotas, restricciones y grados de libertad; extruir, redondeo, chaflán, agujero, vaciado, empujar o tirar; parámetros con teclado de expresiones; historial; exportar STL, 3MF y STEP. El prototipo de la dirección está en `designs/glyph/`.
+**Esta rama compara Glyph y CAD Táctil sobre el motor real.** Croquis con cotas, restricciones y grados de libertad; extruir, redondeo, chaflán, agujero, vaciado, empujar o tirar; parámetros con teclado de expresiones; historial; exportar STL, 3MF y STEP. El prototipo de la dirección está en `designs/glyph/`.
 
 ## Mediciones (8 dic 2026, SolidCraft v0.58.2)
 
@@ -18,13 +18,28 @@ Son medidas en un Mac M-series. En un teléfono de gama media cuenta con 3 a 5 v
 
 **Tamaño.** Agrupado por crate: el kernel solidcore ocupa ~33 MB, el motor ~16 MB y el código genérico (alloc/core/serde) ~34 MB. Se cuelan los códecs Rhino, IGES, FreeCAD y USD (~5 MB) porque el workspace de SolidCraft activa esas features de `cadmpeg-registry` a nivel global. Con flags solo se recortaría eso, y exigiría cambiar SolidCraft. La palanca real sería proponer upstream una feature «núcleo sin interfaz» que deje fuera dibujo técnico, render, movimiento, chapa, etc. `wasm-opt -Oz` quita un 12 % sin comprimir pero añade un 7 % comprimido (medido en el spike).
 
-## Interfaz: Glyph
+## Comparar las interfaces en Android
 
-Viene del prototipo `designs/glyph/` (la dirección elegida tras descartar los cinco primeros diseños, que siguen en `designs/index.html` con su comparativa en `designs/INFORME.md`). Ideas que la definen:
+Las dos apps son independientes. Cada una abre la placa de ejemplo si aún no tiene un diseño guardado. Para intercambiar una pieza, guarda una copia editable en **Archivo → Diseño** y ábrela en la otra app. Instalar o probar una variante no cambia los datos de la otra.
 
-- **Iconos que dibujan su resultado** (`src/ui/icons.js`): azul lo que crea la herramienta, gris el cuerpo existente, rojo las restricciones.
-- **Dock al alcance del pulgar** solo con lo que funciona; el botón de rejilla lista todas las herramientas, también las que llegan después (mantener pulsado explica cada una).
-- **Barras contextuales**: tocar una cara ofrece croquis aquí, empujar o tirar, agujero, vaciado y medir; tocar una arista, redondeo y chaflán; en el croquis, las restricciones que encajan con lo seleccionado.
+| Variante | Código | Identificador Android |
+| --- | --- | --- |
+| A · CAD Original | `bb837d3`, interfaz Glyph sin cambios respecto a `3f6c8fb` | `io.github.rubendariomena.flashcraft.cad.glyph` |
+| B · CAD Táctil | `codex/cad-tactil` | `io.github.rubendariomena.flashcraft.cad.tactil` |
+
+Prueba el mismo recorrido en ambas. Selecciona una arista de la placa, cambia el radio del redondeo de 3 a 2,5 mm y cancela. Luego crea un croquis circular sobre la cara superior, termina el croquis y usa Cortar. Comprueba si ves la pieza durante la edición y si puedes corregir la selección sin mover la cámara.
+
+Con Node 22 o posterior, JDK 21, Android SDK 36 y las dependencias del motor indicadas abajo, ejecuta `npm ci`, `npm run cad:engine` y `npm run cad:apk` en la revisión de cada variante. El APK de prueba se genera en `cad/android/app/build/outputs/apk/debug/`. Son paquetes de desarrollo. Para actualizar una instalación existente hay que usar la misma clave de firma.
+
+## Uso de CAD Táctil
+
+- **Selección.** Elige Auto, Caras o Aristas. Si cambias el filtro justo después de tocar la pieza, la app vuelve a evaluar el mismo punto mientras la cámara siga en su sitio.
+- **Herramientas.** El panel inferior se adapta a la selección. En horizontal pasa a la derecha. Más solo incluye herramientas implementadas. Mantén pulsado un icono para consultar su uso.
+- **Ajuste.** Usa los botones + y − para cambiar valores numéricos en pasos de 0,5 mm. Si la cota contiene una expresión, toca el centro para editarla. Aplicar confirma la operación y Cancelar revierte su vista previa.
+- **Verificación.** Con `npm run cad:dev` en ejecución, usa `npm run cad:e2e` y `node cad/tests/touch.mjs http://127.0.0.1:4190/`. La segunda prueba admite `CHROMIUM_PATH` para usar un Chromium instalado.
+
+## Edición común a las dos variantes
+
 - **Valores sobre la pieza**: cada operación se previsualiza en vivo (checkpoint del motor, se vuelve a ejecutar con cada cambio; Aplicar deja un solo paso de deshacer). La etiqueta se arrastra para ajustar o se toca para abrir el teclado de expresiones con chips de parámetros; la extrusión tiene una flecha que se arrastra.
 - **Croquis 2D** dibujado desde `sketch.inspect` y `sketch.glyphs`: cotas editables (las que usan un parámetro lo muestran), glifos de restricción, aristas proyectadas en gris y el contador «N libres» / «Definido». Al terminar un croquis nuevo se abre Extruir con sus perfiles.
 
@@ -60,7 +75,7 @@ cad/
     cad-client.js       API con promesas + eventos 'change' (estado + mallas)
     viewport.js         three.js, Z arriba, gestos táctiles, selección de caras/aristas por toque
     files.js            autoguardado (IndexedDB) y exportar (descarga o Documents en Android)
-  src/main.js           la interfaz Glyph (dock, barras contextuales, etiquetas, teclado, croquis)
+  src/main.js           interfaz táctil, selección, valores, teclado y croquis
   src/ui/               iconos ilustrados y vista previa de expresiones
   designs/              prototipos de interfaz (cinco descartados y Glyph)
   index.html, vite.config.mjs

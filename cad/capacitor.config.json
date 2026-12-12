@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.rubendariomena.flashcraft.cad.glyph",
-  "appName": "CAD Original",
+  "appId": "io.github.rubendariomena.flashcraft.cad.tactil",
+  "appName": "CAD Táctil",
   "webDir": "../dist/cad",
   "android": {
     "allowMixedContent": false,

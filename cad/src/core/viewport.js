@@ -10,8 +10,8 @@ const TAP_MOVE_PX = 10;
 const TAP_MS = 350;
 
 const COLORS = {
-  body: 0xb9c2cc, edge: 0x1d2329, face: 0x2f8cff, edgeSel: 0xff7a1a, hover: 0x56a8ff,
-  grid: 0xc9d1d9, gridMain: 0x9aa6b2, sketch: 0x2f8cff,
+  body: 0xb9c2cc, edge: 0x243854, face: 0x2f8cff, edgeSel: 0xff7a1a, hover: 0x56a8ff,
+  grid: 0xd5deea, gridMain: 0x99aec7, sketch: 0x2f8cff,
 };
 
 export class Viewport extends EventTarget {
