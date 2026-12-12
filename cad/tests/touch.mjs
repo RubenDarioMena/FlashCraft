@@ -29,7 +29,7 @@ try {
       const r = el.getBoundingClientRect();
       return r.width < 43 || r.height < 43 || r.x < -1 || r.right > innerWidth + 1 ||
         r.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth + 1;
-    }).map(el => el.outerHTML.slice(0, 95))), []);
+    }).map(el => [innerWidth, innerHeight, el.outerHTML.slice(0, 95), el.getBoundingClientRect().toJSON()])), []);
   await wait();
   const initial = await volume();
   assert.equal(await p.locator('#tools button').count(), 5);

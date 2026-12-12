@@ -77,7 +77,7 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 #rowbar:empty { display: none; }
 #rowbar > *, #dockwrap { pointer-events: auto; }
 .ur, .filters { display: flex; border-radius: 16px; padding: 2px; }
-.filters button { font-size: 13px; font-weight: 600; color: #42536b; border-radius: 13px; min-height: 44px; padding: 0 clamp(8px, 3vw, 18px); }
+.filters button { min-width: 46px; font-size: 13px; font-weight: 600; color: #42536b; border-radius: 13px; min-height: 44px; padding: 0 clamp(8px, 3vw, 18px); }
 .filters button[aria-pressed=true] { color: white; background: var(--navy); }
 .finish, .go { display: flex; align-items: center; justify-content: center; gap: 6px; height: 48px; font-weight: 650; font-size: 15px; border-radius: 14px; }
 .finish { padding: 0 16px; background: var(--blue); color: white; box-shadow: var(--shadow); }
