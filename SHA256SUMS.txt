@@ -1,0 +1,2 @@
+9630acea54525972203399f3904cec3784a275af8ccc2a1f7faad23b707c8f32  FlashCraft-A-Original.apk
+f6b2c8c344c9b2d2d9ef6935582c2ecf96db0c629588e928a1bdf3f7988e350c  FlashCraft-B-Tactil.apk
