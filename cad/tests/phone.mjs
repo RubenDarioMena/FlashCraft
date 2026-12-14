@@ -94,6 +94,53 @@ assert.ok(exported.stl > 84);
 assert.equal(await page.evaluate(() => window.__cad.view.bodies.children.length), 1);
 await page.screenshot({ path: new URL('./phone.png', import.meta.url).pathname });
 
+// Reopening a saved design discards a preview. Parameter creation follows the preview's commit.
+await page.getByRole('button', { name: 'Archivo y exportar' }).click();
+await page.getByRole('button', { name: 'Pieza de ejemplo' }).click();
+await page.waitForFunction(() => window.__cad.cad.timeline.length === 4 && window.__cad.S.saved);
+const previewWithParameter = async () => {
+  await tapWorld([0, -30, 0]);
+  await page.getByRole('button', { name: 'Redondeo' }).first().click();
+  await page.waitForFunction(() => window.__cad.S.tool?.ran);
+  await page.locator('[data-tag="radius"]').click();
+  await page.locator('[data-act="kp"][data-id="2"]').click();
+  await page.getByRole('button', { name: 'Guardar como parámetro' }).click();
+  await page.waitForFunction(() => window.__cad.S.tool?.ran && window.__cad.cad.parameters.some(p => p.name === 'P6'));
+};
+const reload = async () => {
+  await page.reload();
+  await page.waitForFunction(() => window.__cad?.S.ready && window.__cad.S.saved, null, { timeout: 90_000 });
+};
+await previewWithParameter();
+// The old save timer could overwrite the committed design 1.2 seconds after the preview.
+await page.waitForTimeout(1400);
+await reload();
+assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 4);
+assert.equal(await page.evaluate(() => window.__cad.cad.parameters.some(p => p.name === 'P6')), false);
+
+await previewWithParameter();
+await page.getByRole('button', { name: 'Aplicar' }).click();
+await page.waitForFunction(() => !window.__cad.S.tool && window.__cad.S.saved);
+await page.locator('#rowbar').getByRole('button', { name: 'Deshacer' }).click();
+await page.waitForFunction(() => window.__cad.cad.timeline.length === 4 && window.__cad.S.saved);
+assert.equal(await page.evaluate(() => window.__cad.cad.parameters.some(p => p.name === 'P6')), false);
+await page.getByRole('button', { name: 'Rehacer' }).click();
+await page.waitForFunction(() => window.__cad.cad.timeline.length === 5 && window.__cad.S.saved);
+await reload();
+assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 5);
+assert.equal(await page.evaluate(() => window.__cad.cad.parameters.some(p => p.name === 'P6')), true);
+
+// History can close and reopen the sketch editor, including its camera mode.
+await page.getByRole('button', { name: 'Nuevo croquis' }).click();
+await page.getByRole('button', { name: 'XY', exact: true }).click();
+await page.getByRole('button', { name: 'Terminar croquis' }).waitFor();
+await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
+await page.waitForFunction(() => window.__cad.S.mode === 'model' && !window.__cad.view.panOnly);
+await page.getByRole('button', { name: 'Rehacer' }).click();
+await page.waitForFunction(() => window.__cad.S.mode === 'sketch' && window.__cad.view.panOnly);
+await page.getByRole('button', { name: 'Descartar cambios del croquis' }).click();
+await page.getByRole('button', { name: 'Nuevo croquis' }).waitFor();
+
 assert.deepEqual(errors, [], `console errors: ${errors.join(' | ')}`);
 console.log(`ok: volume W 80→100 ${v80.toFixed(1)} → ${v100.toFixed(1)} mm³, circle cut ${cut.toFixed(1)} mm³, STL ${exported.stl} bytes, no console errors`);
 await browser.close();

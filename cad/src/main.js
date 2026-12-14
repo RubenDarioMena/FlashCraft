@@ -87,10 +87,13 @@ $('#bootIcon').innerHTML = icon('extrude');
 cad.addEventListener('ready', async ({ detail }) => {
   window.__cadReady = { ...detail, totalMs: performance.now() };
   const saved = await autosave.read().catch(() => null);
+  let restored = false;
   if (saved) {
-    try { await cad.load(saved); } catch (error) { console.warn('[cad] autosave unreadable', error); await buildDemo(); }
-  } else await buildDemo();
+    try { await cad.load(saved); restored = true; } catch (error) { console.warn('[cad] autosave unreadable', error); }
+  }
+  if (!restored) await buildDemo();
   S.ready = true;
+  if (!restored) saveCommittedDesign();
   $('#boot').classList.add('done');
   view.view('iso'); view.fit(false);
   renderUI();
@@ -100,20 +103,33 @@ cad.addEventListener('error', ({ detail }) => {
   $('#bootText').textContent = `No se pudo iniciar el motor: ${detail.message}`;
 });
 
-let saveTimer = 0;
+let saveRevision = 0;
+let saving = Promise.resolve();
+function saveCommittedDesign() {
+  const revision = ++saveRevision;
+  S.saved = false;
+  // Request the JSON now, before a subsequent preview can change the session.
+  const design = cad.save().catch(error => { console.warn('[cad] autosave failed', error); return null; });
+  saving = saving.then(async () => {
+    const json = await design;
+    if (json == null || revision !== saveRevision) return;
+    await autosave.write(json);
+    if (revision !== saveRevision) return;
+    S.saved = true;
+    if (S.ready && S.mode === 'model') renderTop();
+  }).catch(error => console.warn('[cad] autosave failed', error));
+}
 cad.addEventListener('change', ({ detail }) => {
   view.setMeshes(detail.meshes);
   applyDisplay();
-  S.saved = false;
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    try { await autosave.write(await cad.save()); S.saved = true; if (S.ready && S.mode === 'model') renderTop(); } catch (error) { console.warn('[cad] autosave failed', error); }
-  }, 1200);
+  if (S.ready && S.tool?.cp == null && detail.state.active_sketch == null) saveCommittedDesign();
   if (S.ready) renderUI();
 });
 
 // The part a new user lands on: a plate driven by named parameters, so every value is editable.
 async function buildDemo() {
+  if (S.tool && !(await cancelTool())) return;
+  sketchSessions.clear();
   await cad.reset();
   await cad.batch([
     ['parameters.add', { name: 'W', expression: '80', comment: 'Ancho' }],
@@ -367,7 +383,14 @@ function toolSpecs() {
   return t.values.map(v => {
     let val = NaN; try { val = evalExpr(t.params[v.key], paramValues()); } catch { /* shown as ? */ }
     return { id: v.key, world: v.world?.(), off: v.off ?? [30, -30], val, param: isParam(t.params[v.key]) ? t.params[v.key].trim() : null, prefix: v.prefix ?? '', label: v.label, iconName: v.icon,
-      get: () => t.params[v.key], set: ex => { t.params[v.key] = ex; return runTool(); }, min: v.min ?? 0, signed: v.signed };
+      get: () => t.params[v.key],
+      set: ex => { t.params[v.key] = ex; return runTool(); },
+      makeParam: param => {
+        t.parameters.push(param);
+        t.params[v.key] = param.name;
+        return runTool();
+      },
+      min: v.min ?? 0, signed: v.signed };
   }).filter(s => s.world);
 }
 function sketchSpecs() {
@@ -506,13 +529,17 @@ async function kpApply() {
 }
 function kpCancel() { S.sheet = S.kp?.back ?? null; S.kp = null; renderUI(); }
 async function kpMakeParam() {
-  const kp = S.kp; const r = kpEval(kp.expr); if (!r.ok) return toast('Escribe primero un valor válido');
+  const kp = S.kp; if (!kp) return;
+  const r = kpEval(kp.expr); if (!r.ok) return toast('Escribe primero un valor válido');
   if (isParam(kp.expr)) return toast('Ya es un parámetro');
-  let i = params().length + 1; while (cad.parameters.some(p => p.name === 'P' + i)) i++;
+  const names = new Set([...cad.parameters, ...(S.tool?.parameters ?? [])].map(p => p.name));
+  let i = params().length + 1; while (names.has('P' + i)) i++;
   const name = 'P' + i;
+  const param = { name, expression: kp.expr, comment: kp.spec.label };
   S.kp = null; S.sheet = null; renderUI();
+  if (kp.spec.makeParam) return kp.spec.makeParam(param);
   await guard(async () => {
-    await cad.run('parameters.add', { name, expression: kp.expr, comment: kp.spec.label });
+    await cad.run('parameters.add', param);
     await kp.spec.set(name);
     toast(`${name} = ${fmt(r.v)}, reutilizable en otras cotas`);
   });
@@ -523,14 +550,14 @@ async function kpMakeParam() {
 // change goes back to the checkpoint and runs it again with the new values. Apply keeps it as one
 // undo step; Cancel returns to the checkpoint.
 async function startTool(kind, params, extra = {}) {
-  if (S.tool) await cancelTool();
+  if (S.tool && !(await cancelTool())) return;
   closeOverlays();
   const cmd = { extrude: 'solid.extrude', fillet: 'solid.fillet', chamfer: 'solid.chamfer', hole: 'solid.hole', shell: 'solid.shell', pushpull: 'solid.press_pull' }[kind];
   S.sel = null; S.mcard = null; view.setSelection([]);
   if (!cmd) { S.tool = { kind, ...extra }; renderUI(); return; }
   const cp = await guard(() => cad.query('edit.checkpoint'));
   if (!cp) return;
-  S.tool = { kind, cmd, params, cp: cp.checkpoint, ran: false, err: null, ...extra };
+  S.tool = { kind, cmd, params, cp: cp.checkpoint, ran: false, err: null, parameters: [], ...extra };
   S.tool.values = toolValues(S.tool);
   await runTool();
   renderUI();
@@ -549,12 +576,14 @@ let runChain = Promise.resolve();
 function runTool() {
   const t = S.tool; if (!t?.cmd) return Promise.resolve();
   runChain = runChain.then(async () => {
-    if (S.tool !== t) return;
+    if (S.tool !== t || t.closing) return;
     S.busy++; app.classList.add('busy');
     try {
       if (t.ran) await cad.query('edit.restore_checkpoint', { checkpoint: t.cp, keep: true });
       t.ran = false;
-      const result = await cad.run(t.cmd, t.params);
+      const result = t.parameters.length
+        ? (await cad.edit([...t.parameters.map(param => ['parameters.add', param]), [t.cmd, t.params]])).at(-1)
+        : await cad.run(t.cmd, t.params);
       t.ran = true; t.err = null; t.warn = result?.warning ?? null; t.name = result?.name;
     } catch (error) {
       t.err = cleanError(error);
@@ -567,18 +596,29 @@ function runTool() {
 async function applyTool() {
   const t = S.tool; if (!t) return;
   await runChain;
+  if (S.tool !== t || t.closing) return;
   if (t.cmd && (t.err || !t.ran)) return toast(t.err || 'Aún no hay nada que aplicar');
-  if (t.cp != null) await guard(() => cad.query('edit.restore_checkpoint', { checkpoint: t.cp, forget: true }));
+  t.closing = true;
+  if (t.cp != null && !(await guard(() => cad.query('edit.restore_checkpoint', { checkpoint: t.cp, forget: true })))) {
+    t.closing = false;
+    return;
+  }
   S.tool = null; S.sel = null;
+  if (t.cp != null) saveCommittedDesign();
   renderUI();
   if (t.name) toast(`${t.name} aplicado`, true);
 }
 async function cancelTool() {
-  const t = S.tool; if (!t) return;
-  S.tool = null; S.mcard = null;
+  const t = S.tool; if (!t || t.closing) return false;
+  t.closing = true;
   await runChain;
-  if (t.cp != null) await guard(() => cad.run('edit.restore_checkpoint', { checkpoint: t.cp }));
+  if (t.cp != null && !(await guard(() => cad.run('edit.restore_checkpoint', { checkpoint: t.cp })))) {
+    t.closing = false;
+    return false;
+  }
+  S.tool = null; S.mcard = null;
   renderUI();
+  return true;
 }
 
 // Editing a feature that exists: its inputs (timeline.inspect) are parameters, changed in place.
@@ -587,7 +627,7 @@ async function editFeature(name) {
   if (/^sketch/i.test(entry.type)) return enterSketch({ edit: name });
   const info = await guard(() => cad.query('timeline.inspect', { feature: name })); if (!info) return;
   if (!info.inputs?.length) return toast('Esta operación no tiene valores editables aquí');
-  if (S.tool) await cancelTool();
+  if (S.tool && !(await cancelTool())) return;
   const cp = await guard(() => cad.query('edit.checkpoint')); if (!cp) return;
   S.browser = W() > 600 ? S.browser : false;
   S.tool = { kind: 'edit', name, type: entry.type, inputs: info.inputs, cp: cp.checkpoint, err: info.error };
@@ -706,8 +746,9 @@ async function extrudeLastSketch(opts = {}) {
 }
 
 // ================================================================ sketch mode
+const sketchSessions = new Map();
 async function enterSketch(target) {
-  if (S.tool) await cancelTool();
+  if (S.tool && !(await cancelTool())) return;
   closeOverlays();
   const ok = await guard(async () => {
     if (target.edit) await cad.run('sketch.edit', { sketch: target.edit });
@@ -715,9 +756,14 @@ async function enterSketch(target) {
     return true;
   });
   if (!ok) return;
+  await guard(() => showActiveSketch({ isNew: !target.edit, onFace: !!target.onFace }));
+}
+async function showActiveSketch(metadata) {
+  const id = cad.state.active_sketch;
   const { data, frame } = await sketchFrame();
+  if (metadata) sketchSessions.set(id, metadata);
   S.mode = 'sketch'; S.sel = null; S.browser = false; view.setSelection([]);
-  S.sk = { name: data.name, frame, data, glyphs: [], tool: null, pts: [], sel: [], cur: null, isNew: !target.edit, onFace: !!target.onFace, created: [] };
+  S.sk = { id, name: data.name, frame, data, glyphs: [], tool: null, pts: [], sel: [], cur: null, ...sketchSessions.get(id) };
   await refreshSketch();
   view.panOnly = true;
   view.view(sketchViewDir(frame)); view.fit();
@@ -748,17 +794,19 @@ async function finishSketch() {
   const profiles = sk.data.profiles?.length ?? 0;
   const done = await guard(() => cad.run('sketch.finish')); if (!done) return;
   leaveSketch(); renderUI();
-  if (sk.isNew && profiles) await extrudeLastSketch({ sketch: sk.name, curves: sk.onFace ? sk.created : undefined, onFace: sk.onFace });
+  if (sk.isNew && profiles) {
+    const curves = sk.onFace ? sk.data.curves.filter(curve => !curve.link).map(curve => curve.id) : undefined;
+    await extrudeLastSketch({ sketch: sk.name, curves, onFace: sk.onFace });
+  }
 }
 async function cancelSketch() {
-  await guard(() => cad.run('sketch.cancel'));
+  if (!(await guard(() => cad.run('sketch.cancel')))) return;
   leaveSketch(); renderUI();
 }
 function setSkTool(t) { const sk = S.sk; sk.tool = sk.tool === t ? null : t; sk.pts = []; sk.cur = null; if (t) sk.sel = []; renderUI(); }
 
 async function skRun(id, params) {
   const r = await guard(() => cad.run(id, params));
-  if (r?.created) S.sk?.created.push(...(r.created.curves ?? []));
   await refreshSketch();
   return r;
 }
@@ -865,8 +913,9 @@ function renderTop() {
     return;
   }
   const n = cad.timeline.length;
+  const status = S.tool?.cp != null ? 'Vista previa' : S.saved ? 'Guardado' : 'Guardando…';
   el.innerHTML = `<div class="card"><button class="ib" data-act="browser" aria-pressed="${S.browser}" aria-label="Navegador del modelo">${glyph('tree')}</button></div>`
-    + `<div class="card doc"><div class="t"><b>Diseño</b><small>${S.saved ? 'Guardado' : 'Guardando…'}${n ? ' · ' + n + (n === 1 ? ' operación' : ' operaciones') : ''}</small></div></div>`;
+    + `<div class="card doc"><div class="t"><b>Diseño</b><small>${status}${n ? ' · ' + n + (n === 1 ? ' operación' : ' operaciones') : ''}</small></div></div>`;
 }
 function renderRail() {
   const el = $('#rail');
@@ -1017,7 +1066,13 @@ function renderSheet() {
     sh.innerHTML = head(glyph('share'), 'Archivo')
       + `<div class="expgrid">${b('fileStl', 'stl', 'STL', 'Malla para imprimir')}${b('file3mf', '3mf', '3MF', 'Malla con unidades')}${b('fileStep', 'step', 'STEP', 'Sólido para otro CAD')}${b('print3d', 'design', 'Diseño', 'Guardar para seguir editando')}</div>`
       + `<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><label class="chipbtn">${glyph('plus')}Abrir diseño<input type="file" id="openfile" accept=".json,.sc,application/json" hidden></label><button class="chipbtn" data-act="demo">Pieza de ejemplo</button><button class="chipbtn danger" data-act="new">${glyph('trash')}Diseño vacío</button></div>`;
-    $('#openfile').onchange = async e => { const file = e.target.files[0]; if (!file) return; S.sheet = null; await guard(async () => { await cad.load(await file.text()); view.fit(); }); renderUI(); };
+    $('#openfile').onchange = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      if (S.tool && !(await cancelTool())) return;
+      S.sheet = null;
+      await guard(async () => { await cad.load(await file.text()); sketchSessions.clear(); view.fit(); });
+      renderUI();
+    };
     return;
   }
   if (S.sheet === 'alltools') {
@@ -1044,9 +1099,19 @@ async function exportFile(id) {
   });
 }
 async function history(step) {
-  if (S.tool) return;
-  await guard(() => (step < 0 ? cad.undo() : cad.redo()));
-  if (S.mode === 'sketch') await refreshSketch(); else renderUI();
+  if (S.tool || S.busy) return;
+  await guard(async () => {
+    const { state } = await (step < 0 ? cad.undo() : cad.redo());
+    if (state.active_sketch == null) {
+      if (S.sk) leaveSketch();
+    } else if (state.active_sketch !== S.sk?.id) {
+      await showActiveSketch();
+    } else {
+      S.sk.pts = []; S.sk.cur = null;
+      await refreshSketch();
+    }
+    renderUI();
+  });
 }
 app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
@@ -1113,7 +1178,11 @@ app.addEventListener('click', async e => {
     }
     case 'exp': return exportFile(id);
     case 'demo': S.sheet = null; await guard(buildDemo); view.fit(); return renderUI();
-    case 'new': S.sheet = null; await guard(async () => { await cad.reset(); await autosave.clear(); }); return renderUI();
+    case 'new':
+      if (S.tool && !(await cancelTool())) return;
+      S.sheet = null;
+      await guard(async () => { await cad.reset(); sketchSessions.clear(); });
+      return renderUI();
   }
 });
 $('#scrim').addEventListener('click', () => { S.sheet = null; renderUI(); });

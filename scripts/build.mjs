@@ -1,6 +1,10 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { createGzip } from 'node:zlib';
+import { build as viteBuild } from 'vite';
 import { prepareLearn } from './learn.mjs';
 import { prepareSolidcraft } from './solidcraft.mjs';
 import { prepareSculptgl } from './sculptgl.mjs';
@@ -8,6 +12,14 @@ import { preparePortal } from './portal.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = resolve(root, 'dist');
+const cadWasm = resolve(root, 'cad/engine/pkg/flashcraft_cad_engine_bg.wasm');
+const cadReady = await stat(cadWasm).then(file => file.isFile(), error => {
+  if (error.code === 'ENOENT') return false;
+  throw error;
+});
+if (!cadReady && process.argv.includes('--require-cad')) {
+  throw new Error('Falta el motor CAD. Ejecuta npm run cad:engine antes de compilar el portal.');
+}
 // Publish only the static deliverables, preserving their relative links.
 const files = [
   'index.html',
@@ -40,6 +52,11 @@ await Promise.all([
   preparePortal(root, output),
   prepareLearn(root, resolve(output, 'learn')),
 ]);
+if (cadReady) {
+  // Deploy the compressed module as a static asset, independent of the host's compression.
+  await pipeline(createReadStream(cadWasm), createGzip({ level: 9 }), createWriteStream(cadWasm + '.gz'));
+  await viteBuild({ configFile: resolve(root, 'cad/vite.config.mjs'), mode: 'portal' });
+}
 await writeFile(resolve(output, 'deployment.json'), JSON.stringify({ commit: process.env.VERCEL_GIT_COMMIT_SHA || process.env.COMMIT_REF || null, solidcraft: '0.18.3' }) + '\n');
 
 // Verify static links against the actual complete output, including generated apps.

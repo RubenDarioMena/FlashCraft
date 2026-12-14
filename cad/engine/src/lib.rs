@@ -30,6 +30,18 @@ impl CadEngine {
         serde_json::to_string(&result).map_err(js_error)
     }
 
+    /// Evaluate an edit on a scratch session and commit all its commands as one undo step.
+    #[wasm_bindgen(js_name = executeEdit)]
+    pub fn execute_edit(&mut self, steps_json: &str) -> Result<String, JsValue> {
+        let steps: Vec<(String, Value)> = serde_json::from_str(steps_json).map_err(js_error)?;
+        let label = steps.last().map_or("Edit", |(id, _)| id.as_str());
+        let mut edit = self.session.scratch().compute_commands(&steps, None).map_err(js_error)?;
+        edit.coalesce_undo(label);
+        let replies = self.session.accept_commands(edit).map_err(js_error)?;
+        let results: Vec<Value> = replies.into_iter().map(|(_, result)| result).collect();
+        serde_json::to_string(&results).map_err(js_error)
+    }
+
     /// Undo the latest design edit.
     pub fn undo(&mut self) -> Result<String, JsValue> {
         self.execute_command("edit.undo", "{}")

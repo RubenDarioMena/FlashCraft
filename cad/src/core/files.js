@@ -26,7 +26,6 @@ async function tx(mode, run) {
 export const autosave = {
   write: json => tx('readwrite', store => store.put({ json, savedAt: Date.now() }, 'autosave')),
   read: async () => (await tx('readonly', store => store.get('autosave')))?.json ?? null,
-  clear: () => tx('readwrite', store => store.delete('autosave')),
 };
 
 const MIME = { stl: 'model/stl', step: 'model/step', stp: 'model/step', json: 'application/json', '3mf': 'model/3mf', obj: 'model/obj' };

@@ -4,10 +4,15 @@ import { defineConfig } from 'vite';
 const root = fileURLToPath(new URL('.', import.meta.url));
 
 // The CAD editor: relative paths so the same build works on the web and inside the Android app.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root,
   base: './',
   cacheDir: fileURLToPath(new URL('../node_modules/.vite-cad', import.meta.url)),
+  resolve: {
+    alias: {
+      '#cad-engine-wasm?url': fileURLToPath(new URL(`./engine/pkg/flashcraft_cad_engine_bg.wasm${mode === 'portal' ? '.gz' : ''}`, import.meta.url)) + '?url',
+    },
+  },
   worker: { format: 'es' },
   server: { host: '0.0.0.0', port: 4190, strictPort: true },
   preview: { host: '0.0.0.0', port: 4191, strictPort: true },
@@ -18,4 +23,4 @@ export default defineConfig({
     chunkSizeWarningLimit: 1200,
     assetsInlineLimit: 0,
   },
-});
+}));

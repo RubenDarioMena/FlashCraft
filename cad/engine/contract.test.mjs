@@ -104,6 +104,28 @@ test('checkpoint restore cancels an operation, forget keeps it', () => {
   assert.ok(s.volume() < before);
 });
 
+test('a parameter and its feature commit together as one undo step', () => {
+  const s = session();
+  referencePart(s);
+  const before = s.inspect();
+  const steps = [
+    ['parameters.add', { name: 'Drill', expression: '4' }],
+    ['solid.hole', { position: [10, 10, 10], diameter: 'Missing' }],
+  ];
+  assert.throws(() => s.engine.executeEdit(JSON.stringify(steps)));
+  assert.equal(s.inspect().undo, before.undo);
+  assert.ok(!s.inspect().params.some(p => p.name === 'Drill'));
+
+  steps[1][1].diameter = 'Drill';
+  const results = JSON.parse(s.engine.executeEdit(JSON.stringify(steps)));
+  assert.equal(results[0].name, 'Drill');
+  assert.equal(s.inspect().timeline.length, before.timeline.length + 1);
+  assert.equal(s.inspect().undo, before.undo + 1);
+  s.engine.undo();
+  assert.equal(s.inspect().timeline.length, before.timeline.length);
+  assert.ok(!s.inspect().params.some(p => p.name === 'Drill'));
+});
+
 test('history: suppress, roll back and delete', () => {
   const s = session();
   const { hole, fillet } = referencePart(s);

@@ -11,6 +11,7 @@
     "dev": "node scripts/dev.mjs",
     "setup:solidcraft": "node scripts/solidcraft.mjs",
     "build": "node scripts/build.mjs",
+    "build:web": "bash scripts/build-web.sh",
     "preview": "node scripts/dev.mjs --static",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "playwright test",

@@ -11,14 +11,17 @@ const staticOnly = process.argv.includes('--static');
 const root = path.resolve(fileURLToPath(new URL(staticOnly ? '../dist/' : '../', import.meta.url)));
 const generated = path.join(root, '.upstream-cache/portal');
 const port = Number(process.env.PORT || (staticOnly ? 4188 : 4187));
+const routes = ['index.html', 'portal', 'workspace', 'sculptgl', 'svg-edit', 'solidcraft', 'about', 'docs', 'learn', 'deployment.json'];
+const redirect = ['/solidcraft', '/about', '/solidcraft/app', '/workspace', '/svg-edit', '/sculptgl', '/learn'];
+if (staticOnly) { routes.push('cad'); redirect.push('/cad'); }
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gltf': 'model/gltf+json', '.glb': 'model/gltf-binary', '.svg': 'image/svg+xml', '.md': 'text/plain', '.txt': 'text/plain', '.ttf': 'font/ttf' };
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://localhost:${port}`);
     if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405); res.end(); return; }
-    if (['/solidcraft', '/about', '/solidcraft/app', '/workspace', '/svg-edit', '/sculptgl', '/learn'].includes(url.pathname)) { res.writeHead(302, { Location: `${url.pathname}/` }); res.end(); return; }
+    if (redirect.includes(url.pathname)) { res.writeHead(302, { Location: `${url.pathname}/` }); res.end(); return; }
     const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
-    if (!['index.html', 'portal', 'workspace', 'sculptgl', 'svg-edit', 'solidcraft', 'about', 'docs', 'learn', 'deployment.json'].includes(relative.split('/')[0]) || relative.split('/').some(part => part.startsWith('.'))) {
+    if (!routes.includes(relative.split('/')[0]) || relative.split('/').some(part => part.startsWith('.'))) {
       res.writeHead(404); res.end('No encontrado'); return;
     }
     let target = path.resolve(root, relative);

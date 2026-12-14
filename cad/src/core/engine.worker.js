@@ -1,7 +1,7 @@
 // The SolidCraft engine runs here, off the UI thread: a 100 MB module and 100-500 ms rebuilds must
 // never freeze touch input. One request at a time; the client queues and numbers them.
 import init, { CadEngine } from '../../engine/pkg/flashcraft_cad_engine.js';
-import wasmUrl from '../../engine/pkg/flashcraft_cad_engine_bg.wasm?url';
+import wasmUrl from '#cad-engine-wasm?url';
 
 let engine;
 
@@ -10,7 +10,14 @@ const READ_ONLY = /^(inspect|model|engine|expr)\.|^(document\.inspect|parameters
 
 const ready = (async () => {
   const started = performance.now();
-  await init({ module_or_path: wasmUrl });
+  let module = wasmUrl;
+  if (wasmUrl.endsWith('.gz')) {
+    const response = await fetch(wasmUrl);
+    if (!response.ok || !response.body) throw new Error(`WASM: HTTP ${response.status}`);
+    const bytes = response.body.pipeThrough(new DecompressionStream('gzip'));
+    module = await WebAssembly.compileStreaming(new Response(bytes, { headers: { 'Content-Type': 'application/wasm' } }));
+  }
+  await init({ module_or_path: module });
   const compiled = performance.now();
   engine = new CadEngine();
   postMessage({ type: 'ready', compileMs: compiled - started, startMs: performance.now() - compiled });
@@ -52,6 +59,11 @@ const handlers = {
       // The engine throws plain strings; wrap them so the count can travel with the message.
       catch (error) { throw Object.assign(new Error(String(error?.message ?? error)), { ran: results.length }); }
     }
+    const shot = snapshot();
+    return { value: { results, ...shot.value }, transfer: shot.transfer };
+  },
+  edit(steps) {
+    const results = JSON.parse(engine.executeEdit(JSON.stringify(steps)));
     const shot = snapshot();
     return { value: { results, ...shot.value }, transfer: shot.transfer };
   },

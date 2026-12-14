@@ -64,6 +64,9 @@ export class CadClient extends EventTarget {
     }
   }
 
+  /** Commit related commands atomically as one undoable edit. */
+  async edit(steps) { return this.#publish(await this.#call('edit', steps)).results; }
+
   query(id, params = {}) { return this.#call('run', id, params).then(value => value.result); }
   async undo() { return this.#publish(await this.#call('undo')); }
   async redo() { return this.#publish(await this.#call('redo')); }

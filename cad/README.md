@@ -76,6 +76,8 @@ npm run cad:dev      # http://127.0.0.1:4190/ (y en la red local para probar en 
 npm run cad:build    # dist/cad/
 ```
 
+Para servir CAD junto al portal, ejecuta `npm run build -- --require-cad` después de compilar el motor y abre `/cad/` en `npm run preview`. Los despliegues web preparan el motor mediante `npm run build:web`. La app Android conserva su build independiente con `npm run cad:apk`.
+
 ## Actualizar SolidCraft
 
 ```sh

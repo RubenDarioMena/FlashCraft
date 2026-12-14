@@ -7,16 +7,16 @@ cd "$(dirname "$0")"
 
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
-cargo build --profile wasm-release
 
-wasm=target/wasm32-unknown-unknown/wasm-release/flashcraft_cad_engine.wasm
 want=$(sed -n 's/^wasm-bindgen = "=\(.*\)"/\1/p' Cargo.toml)
 have=$(wasm-bindgen --version | awk '{print $2}')
 if [[ "$want" != "$have" ]]; then
   echo "wasm-bindgen CLI is $have, Cargo.toml pins $want: cargo install wasm-bindgen-cli --version $want" >&2
   exit 1
 fi
-wasm-bindgen --remove-name-section --target web --out-dir pkg --out-name flashcraft_cad_engine "$wasm"
+cargo build --locked --profile wasm-release
+wasm=target/wasm32-unknown-unknown/wasm-release/flashcraft_cad_engine.wasm
+wasm-bindgen --remove-name-section --omit-default-module-path --target web --out-dir pkg --out-name flashcraft_cad_engine "$wasm"
 wasm-bindgen --remove-name-section --target nodejs --out-dir pkg-node --out-name flashcraft_cad_engine "$wasm"
 # The repository is "type": "module"; wasm-bindgen's nodejs target is CommonJS.
 echo '{ "type": "commonjs" }' > pkg-node/package.json
