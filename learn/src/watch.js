@@ -3,6 +3,8 @@ import { wait } from './cursor.js';
 import { lessonProgress, saveLessonProgress } from './progress.js';
 import { NAVIGATION, VIEWPORT_ACTIONS, controlOf, showState, usesProportional, usesShift } from './scene-view.js';
 import { fieldSteps, isSceneLesson, stateAt } from './state.js';
+import { hint } from './device.js';
+import { coachOf, predictAt } from './coach/lessons.js';
 
 const TABS = new Set(['panel.properties.object', 'panel.properties.modifier']);
 
@@ -19,7 +21,11 @@ export class WatchMode {
     this.sculpt = this.timeline.module === 'sculpt';
     this.scene = isSceneLesson(this.timeline);
     this.listeners = new AbortController();
+    this.coach = coachOf(this.key);
+    // "Your guess": an open question waits here until the learner clicks somewhere or skips.
+    this.asking = null;
     this.dom = {
+      banner: document.getElementById('predict-banner'),
       controls: document.getElementById('watch-controls'),
       scrubber: document.getElementById('scrubber'),
       prev: document.getElementById('prev'),
@@ -39,6 +45,7 @@ export class WatchMode {
     const { controls, scrubber, prev, next, autoplay } = this.dom;
     const signal = this.listeners.signal;
     controls.hidden = false;
+    this.dom.hint.textContent = hint('orbit');
     scrubber.max = String(this.last);
     autoplay.checked = false;
     this.menu.interactive = false;
@@ -63,6 +70,8 @@ export class WatchMode {
 
   stop() {
     this.token += 1;
+    this.endGuess(null);
+    this.dom.banner.hidden = true;
     this.listeners.abort();
     this.viewer.controls.removeEventListener('start', this.onUserView);
     this.viewer.holdView = false;
@@ -140,12 +149,18 @@ export class WatchMode {
     this.bar.show(index < 0
       ? { count: `${total} steps`, text: this.timeline.initial.text }
       : { count: `Step ${index + 1} of ${total}${index === this.last ? ' · Done' : ''}`,
-          text: index === this.last ? `${step.text} ${this.timeline.outro}` : step.text, shortcut: step.shortcut });
+          text: index === this.last ? `${step.text} ${this.timeline.outro}${this.guessSummary()}` : step.text, shortcut: step.shortcut });
     this.bar.showClue('');
     if (step) this.highlight(step);
     this.updateControls();
     const progress = lessonProgress(this.key);
     saveLessonProgress(this.key, { lastStep: index, completed: Boolean(progress.completed) || index === this.last });
+  }
+
+  guessSummary() {
+    const guesses = Object.values(lessonProgress(this.key).guesses ?? {});
+    if (!guesses.length) return '';
+    return ` Your guesses: ${guesses.filter(Boolean).length} of ${guesses.length} right.`;
   }
 
   highlight(step) {
@@ -157,25 +172,43 @@ export class WatchMode {
     const { scrubber, prev, next, hint } = this.dom;
     scrubber.value = String(this.index);
     prev.disabled = this.busy || (this.index < 0 && this.stage === null);
-    next.disabled = this.busy || this.index >= this.last;
+    next.disabled = !this.busy && this.index >= this.last;
     this.dom.finePrev.disabled = this.busy || (this.index < 0 && this.stage === null);
     this.dom.fineNext.disabled = this.busy || this.index >= this.last;
     next.textContent = this.index < 0 ? 'Start ▶' : this.index >= this.last ? 'Done ✓' : 'Next ▶';
+    next.toggleAttribute('data-busy', this.busy);
     this.viewer.setOrbit(!this.busy);
     hint.hidden = this.busy;
   }
 
   async next() {
-    if (this.busy || this.index >= this.last) return;
+    // While a guess is open, Next skips it and lets the step play.
+    if (this.asking) {
+      this.endGuess(null);
+      return;
+    }
+    // Next while a step plays finishes it at once and goes on: a click is never ignored.
+    if (this.busy) {
+      this.finishNow();
+      if (this.index >= this.last) return;
+    }
+    if (this.index >= this.last) return;
     this.stage = null;
     this.closeMenus();
     this.viewer.clearOverlay();
+    this.dom.banner.hidden = true;
     const token = ++this.token;
     const index = this.index + 1;
     const step = this.timeline.steps[index];
+    const question = this.autoplay ? null : predictAt(this.coach, index);
+    if (question) {
+      await this.askGuess(step, question, token);
+      if (token !== this.token) return;
+    }
     const from = stateAt(this.timeline, this.ui, this.index);
     const to = stateAt(this.timeline, this.ui, index);
     this.busy = true;
+    this.playing = index;
     this.updateControls();
     this.bar.show({ count: `Step ${index + 1} of ${this.timeline.steps.length}`, text: step.text, shortcut: step.shortcut });
     this.bar.showClue('');
@@ -183,12 +216,25 @@ export class WatchMode {
     if (this.movesCamera(index)) this.releaseView();
     // A stroke moves the camera itself before the brush starts; scene steps move it after the click.
     const camera = step.action === 'stroke' || step.after ? null : this.viewer.showCamera(step.camera, 0.8);
-    await animateStep({
-      step, to, from, editor: this.editor, menu: this.menu, modeMenu: this.modeMenu, headerMenu: this.headerMenu,
-      keys: this.keys, cursor: this.cursor, viewer: this.viewer, geometries: this.geometries, render: state => this.render(state),
+    // Once the learner skips ahead (a newer token), what is left of this animation does nothing.
+    const live = () => token === this.token;
+    const guard = target => new Proxy(target, {
+      get: (object, key) => {
+        const value = object[key];
+        return typeof value === 'function' ? (...args) => (live() ? value.apply(object, args) : Promise.resolve()) : value;
+      },
     });
-    await camera;
-    if (token !== this.token) return;
+    try {
+      await animateStep({
+        step, to, from, editor: this.editor, menu: guard(this.menu), modeMenu: guard(this.modeMenu), headerMenu: guard(this.headerMenu),
+        keys: guard(this.keys), cursor: guard(this.cursor), viewer: guard(this.viewer), geometries: this.geometries,
+        render: state => { if (live()) this.render(state); },
+      });
+      await camera;
+    } catch (error) {
+      if (live()) throw error;
+    }
+    if (!live()) return;
     this.busy = false;
     this.jump(index, 0);
     this.cursor.hide();
@@ -200,6 +246,15 @@ export class WatchMode {
       await wait(step.autoAdvance ? 0.6 : step.duration);
       if (token === this.token && (step.autoAdvance || this.autoplay)) this.next();
     }
+  }
+
+  /** Ends the step that is playing on its final frame, as if its animation had finished. */
+  finishNow() {
+    this.token += 1;
+    this.busy = false;
+    this.cursor.hide();
+    this.keys.hide?.();
+    this.jump(this.playing, 0);
   }
 
   /** Actions inside a step, so the learner can stop on each one (e.g. the open menu). */
@@ -339,8 +394,79 @@ export class WatchMode {
     this.updateControls();
   }
 
+  /**
+   * "Your guess": before a step plays, the learner clicks where they think it goes. Any click on the
+   * screen (outside the lesson bar) answers; Next skips. Then the cursor shows the real place.
+   */
+  askGuess(step, question, token) {
+    const total = this.timeline.steps.length;
+    this.bar.show({ count: `Step ${question.index + 1} of ${total} · Your guess`, text: question.question });
+    this.bar.showClue('');
+    this.dom.banner.className = 'predict-banner';
+    this.dom.banner.innerHTML = '<b>Your guess</b> · click where you would go. Next ▶ skips.';
+    this.dom.banner.hidden = false;
+    this.dom.next.textContent = 'Skip ▶';
+    this.dom.next.disabled = false;
+    document.body.classList.add('predicting');
+    // A layer over the whole screen (the lesson bar stays above it) takes the click: Watch's
+    // controls are disabled, and the click must not open a menu or move the view underneath.
+    const layer = document.createElement('div');
+    layer.className = 'guess-layer';
+    document.body.append(layer);
+    return new Promise(resolve => {
+      layer.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        this.endGuess(this.guessHits(step, event.clientX, event.clientY));
+      });
+      this.asking = {
+        token,
+        resolve: right => {
+          layer.remove();
+          document.body.classList.remove('predicting');
+          resolve(right);
+        },
+      };
+    });
+  }
+
+  /** Closes an open guess: true right, false wrong, null skipped (or the lesson moved on). */
+  endGuess(right) {
+    const asking = this.asking;
+    if (!asking) return;
+    this.asking = null;
+    if (right !== null && asking.token === this.token) {
+      const guesses = { ...(lessonProgress(this.key).guesses ?? {}), [this.index + 1]: right };
+      saveLessonProgress(this.key, { guesses });
+      this.dom.banner.className = `predict-banner${right ? ' right' : ''}`;
+      this.dom.banner.innerHTML = right ? '<b>✓ Right there.</b> Watch it happen.' : '<b>Not quite.</b> Watch where it goes.';
+    } else {
+      this.dom.banner.hidden = true;
+    }
+    asking.resolve(right);
+  }
+
+  /** Whether a click at page point (x, y) lands where the step's first click goes. */
+  guessHits(step, x, y) {
+    const inside = (element, margin = 6) => {
+      if (!element) return false;
+      const box = element.getBoundingClientRect();
+      return x >= box.left - margin && x <= box.right + margin && y >= box.top - margin && y <= box.bottom + margin;
+    };
+    if (step.action === 'menu') return inside(this.editor.element(step.path[0]));
+    if (step.action === 'redo_value') return inside(this.editor.element('hud')) || inside(this.editor.element(step.id));
+    if (step.action === 'tap') {
+      const rect = this.viewer.canvas.getBoundingClientRect();
+      const at = { x: x - rect.left, y: y - rect.top };
+      const pixel = this.viewer.project(step.value);
+      return Math.hypot(pixel.x - at.x, pixel.y - at.y) <= 60 || this.viewer.objectAt(at.x, at.y) === step.after?.scene?.active;
+    }
+    return inside(this.editor.element(this.targetOf(step)));
+  }
+
   seek(index) {
     this.token += 1;
+    this.endGuess(null);
+    this.dom.banner.hidden = true;
     this.busy = false;
     this.autoplay = this.dom.autoplay.checked = false;
     this.closeMenus();

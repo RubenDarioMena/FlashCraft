@@ -1,3 +1,5 @@
+import { isDesktop } from './device.js';
+
 // Shared pieces of the Level 1 and 2 lessons (whole scenes, Edit Mode): drawing a state, the
 // virtual keys, and deciding what a click in the 3D Viewport lands on.
 
@@ -141,6 +143,8 @@ export class Keys {
   }
 
   show(shift, enter) {
+    // A desktop has the real keys: Shift-click and Enter work without the on-screen ones.
+    if (isDesktop()) shift = enter = false;
     this.root.hidden = !shift && !enter;
     this.shiftButton.hidden = !shift;
     this.enterButton.hidden = !enter;
