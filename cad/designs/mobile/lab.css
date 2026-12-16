@@ -154,3 +154,6 @@
 [data-ui="5"] #tools .steps .gi{padding:3px}
 @media(orientation:portrait){#app[data-ui="5"]:not(.preview){--dock-h:263px}}
 @media(max-height:690px){[data-ui="5"] #tools .steps{max-height:93px}}
+#app[data-ui="5"] #dock.model #tools .steps .event button{flex-direction:row;justify-content:flex-start;background:transparent;padding-left:8px}
+#app[data-ui="5"] #dock.model #tools .steps .event button:last-child{flex:none;font-size:11px}
+#app[data-ui="5"] #dock.model #tools .steps .event button:last-child svg{width:17px}
