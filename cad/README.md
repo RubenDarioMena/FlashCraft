@@ -12,6 +12,14 @@ Las siete entradas en `designs/mobile/1.html` a `7.html` usan la misma app real.
 
 Desde la raíz, tras generar el motor, `node cad/designs/mobile/pack.mjs` compila la versión para alojamiento estático y divide el WASM comprimido para compartirlo entre las siete páginas. Publicar `designs/mobile/` como unidad. Servir por HTTP(S) para cargar el worker. Para probar la carpeta publicada, usar `node cad/designs/mobile/test.mjs URL_DE_LA_CARPETA/`. Los avisos del motor SolidCraft 0.58.2 y de Three.js están en `designs/mobile/licenses/`.
 
+### Rotor 7a, 7b y 7c
+
+Las tres variantes de `designs/mobile/` tienen guardados independientes. 7a reúne las entradas en un panel, 7b guía la selección paso a paso y 7c muestra una fila de opciones para el control activo. En 7c toca de nuevo el control para plegar la fila.
+
+En **Revolución**, toca el semicírculo de la pieza inicial y después su diámetro. También puedes cambiar de croquis, elegir un perfil por su área y usar una recta, un eje local o una arista de la pieza. El ángulo abre el teclado compacto. En **Extruir**, elige el perfil, el sentido y la distancia. **Cancelar** restaura el modelo y **Aplicar** confirma una sola operación.
+
+Ejecuta `node cad/designs/mobile/operations.test.mjs URL_DE_LA_CARPETA/` con la carpeta servida por HTTP para probar la selección, la recuperación de un eje inválido, el teclado y el historial en tres tamaños móviles.
+
 ## Mediciones (8 dic 2026, SolidCraft v0.58.2)
 
 | | |

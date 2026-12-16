@@ -62,7 +62,7 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
       if(!angles.includes(value))angles.push(value);
       return {kind:t.kind,entries:angles.sort((a,b)=>a-b).map(a=>[String(a),a+'°']),key:String(value),pick:k=>{t.params.angle=k+' deg';runTool();}};
     }
-    if(t?.kind==='extrude' && t.hasBody){
+    if(t?.kind==='extrude' && t.hasBody && !t.selection){
       return {kind:t.kind,entries:[['new','Nuevo'],['join','Unir'],['cut','Cortar']],key:t.params.operation,pick:k=>fire('ex-op',k)};
     }
     if(t?.values?.length){

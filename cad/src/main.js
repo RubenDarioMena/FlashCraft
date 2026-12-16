@@ -8,6 +8,7 @@ import { autosave, shareFile } from './core/files.js';
 import { icon, glyph } from './ui/icons.js';
 import { evalExpr, fmt } from './ui/expr.js';
 import './style.css';
+import { createOperations, compactPad } from './operations.js';
 import { createLab } from './lab.js';
 
 const $ = s => document.querySelector(s);
@@ -76,6 +77,10 @@ const S = {
 const cad = new CadClient();
 const view = new Viewport($('#gl'));
 const lab = import.meta.env.MODE === 'lab' ? createLab({ S, cad, view, app, renderUI, icon, glyph, esc, featureLook, toolInfo, catalogue: { model: MODEL_TOOLS, sketch: SKETCH_TOOLS }, setSkTool, runTool, applyDisplay, clearPick, guard, sketchSessions: () => sketchSessions }) : null;
+const operations = lab?.variant && createOperations({
+  variant: lab.variant, S, cad, view, icon, glyph, esc, nfmt, guard, toast, sketchFrame, loop, proj, segDist,
+  startTool, runTool, renderUI, openKeypad, kpEval, toolSpecs, looseSketches: () => looseShown,
+});
 const params = () => cad.parameters.filter(p => !p.model);
 const paramValues = () => Object.fromEntries(cad.parameters.map(p => [p.name, p.value]));
 const isParam = ex => typeof ex === 'string' && params().some(p => p.name === ex.trim());
@@ -151,6 +156,12 @@ async function buildDemo() {
     ['solid.extrude', { distance: 'T', sketch: 'Sketch1', operation: 'new' }],
     ['solid.fillet', { edges: [[40, 30, 4], [-40, 30, 4], [-40, -30, 4], [40, -30, 4]], radius: 'R' }],
     ['solid.hole', { position: [0, 0, 'T'], diameter: 'D' }],
+    ...(operations ? [
+      ['sketch.create', { plane: 'XY', offset: 'T' }],
+      ['sketch.arc.three_point', { start: [20, 0], end: [-20, 0], through: [0, 20] }],
+      ['sketch.line', { points: [[-20, 0], [20, 0]] }],
+      ['sketch.finish', {}],
+    ] : []),
   ]);
 }
 
@@ -215,7 +226,7 @@ function drawCube() {
 }
 
 // ================================================================ projection helpers
-const proj = p => { const r = view.project(p); return [r.x, r.y]; };
+function proj(p) { const r = view.project(p); return [r.x, r.y]; }
 const pxPerMm = at => { const e = view.camera.matrixWorld.elements, a = proj(at), b = proj(add3(at, [e[0], e[1], e[2]])); return Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; };
 
 // ================================================================ sketch geometry
@@ -390,6 +401,7 @@ function drawOverlay() {
     const { base, tip } = extrudeEnds(), A = proj(base), B = proj(tip);
     o += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#2F6BFF" stroke-width="2.4" stroke-dasharray="5 4"/>`;
   }
+  if (S.tool?.selection) o += operations.overlay(S.tool);
   svg.innerHTML = o;
 }
 
@@ -542,7 +554,10 @@ function kpEval(expr) {
 }
 function kpInput(k) {
   const kp = S.kp; if (!kp) return;
-  if (k === 'back') kp.expr = kp.fresh ? '' : kp.expr.slice(0, -1);
+  if (k === 'fx') { kp.fx = !kp.fx; return renderSheet(); }
+  if (k === 'sign') kp.expr = kp.expr.startsWith('-(') && kp.expr.endsWith(')') ? kp.expr.slice(2,-1)
+    : /^-?[\d.]*$/.test(kp.expr) ? (kp.expr.startsWith('-') ? kp.expr.slice(1) : '-' + kp.expr) : '-(' + kp.expr + ')';
+  else if (k === 'back') kp.expr = kp.fresh ? '' : kp.expr.slice(0, -1);
   else if (k === 'clear') kp.expr = '';
   else kp.expr = (kp.fresh && /^[\d.A-Za-z(]/.test(k) ? '' : kp.expr) + k;
   kp.fresh = false;
@@ -607,13 +622,21 @@ function runTool() {
     S.busy++; app.classList.add('busy');
     try {
       if (t.ran) await cad.query('edit.restore_checkpoint', { checkpoint: t.cp, keep: true });
+      const hadPreview = t.ran;
       t.ran = false;
+      if (t.selection && !operations.complete(t)) {
+        t.err = t.warn = null;
+        if (hadPreview) await cad.refresh();
+        renderUI();
+        return;
+      }
       const result = t.parameters.length
         ? (await cad.edit([...t.parameters.map(param => ['parameters.add', param]), [t.cmd, t.params]])).at(-1)
         : await cad.run(t.cmd, t.params);
       t.ran = true; t.err = null; t.warn = result?.warning ?? null; t.name = result?.name;
     } catch (error) {
       t.err = cleanError(error);
+      if (t.selection && /axis/i.test(t.err)) t.selection.focus='axis';
       await cad.refresh();
     } finally { if (--S.busy === 0) app.classList.remove('busy'); }
     if (S.tool === t) renderUI();
@@ -643,6 +666,7 @@ async function cancelTool() {
     t.closing = false;
     return false;
   }
+  if (t.selection) view.setSelection([]);
   S.tool = null; S.mcard = null;
   renderUI();
   return true;
@@ -662,7 +686,7 @@ async function editFeature(name) {
 }
 function inputSpec(input) {
   const cur = () => cad.parameters.find(p => p.name === input.param);
-  return { id: 'in:' + input.param, label: INPUT_LABEL[input.label] ?? input.label, iconName: featureLook(S.tool?.type)[1], val: cur()?.value ?? Number(input.expression), min: 0, signed: /taper|angle/i.test(input.label),
+  return { id: 'in:' + input.param, label: INPUT_LABEL[input.label] ?? input.label, unit: /angle/i.test(input.label) ? '°' : 'mm', iconName: featureLook(S.tool?.type)[1], val: cur()?.value ?? Number(input.expression), min: 0, signed: /taper|angle/i.test(input.label),
     get: () => cur()?.expression ?? input.expression,
     set: ex => guard(async () => {
       await cad.run('parameters.change', { name: input.param, expression: ex });
@@ -680,6 +704,7 @@ view.addEventListener('tap', ({ detail: { x, y } }) => {
   if (S.mode === 'sketch') return tapSketch(lx, ly);
   S.mcard = null;
   const t = S.tool;
+  if (t?.selection) return operations.tap(t, lx, ly);
   if (t?.kind?.endsWith('-pick')) {
     const base = t.kind.slice(0, -5), p = view.pick(x, y, base === 'fillet' || base === 'chamfer' ? 'edge' : 'face'); if (!p) return;
     S.tool = null;
@@ -749,7 +774,8 @@ async function activateTool(id) {
   if (!info[4]) return showTip(id, true);
   if (S.mode === 'sketch') return setSkTool(id);
   const sel = S.sel;
-  const pick = (kind, msg) => { S.tool = { kind: kind + '-pick' }; clearPick(); renderUI(); toast(msg); };
+  const pick = (kind, msg) => { S.tool = { kind: kind + '-pick' }; clearPick(); renderUI(); if (!operations) toast(msg); };
+  if (operations && ['revolve','extrude'].includes(id)) return operations.open(id);
   switch (id) {
     case 'sketch': if (sel?.kind === 'face') return enterSketch({ plane: { face: sel.point }, onFace: true }); return startTool('plane');
     case 'revolve': return revolveSketch();
@@ -795,6 +821,7 @@ function revolutionOptions(t) {
 }
 app.addEventListener('change', e => {
   const key = e.target.dataset.rev, t = S.tool;
+  if (e.target.hasAttribute('data-op-sketch') && t?.selection) return operations.action(t, 'op-sketch', e.target.value);
   if (!key || t?.kind !== 'revolve') return;
   const value = e.target.value;
   if (key === 'angle') {
@@ -1015,6 +1042,8 @@ async function showLooseSketches(force = false) {
   const run = ++looseRun;
   const using = S.tool?.params?.sketch;
   if (S.mode !== 'model') { looseShown = []; return view.showWires([]); }
+  // The active sketch is drawn as interactive SVG. Leave the other sketches on their planes.
+  if (S.tool?.selection) return view.showWires(looseShown.filter(s => s.name !== using));
   if (S.tool && !force) return view.showWires(looseShown.filter(s => s.name !== using));
   const found = [];
   const marker = cad.state.marker ?? cad.timeline.length;
@@ -1026,7 +1055,7 @@ async function showLooseSketches(force = false) {
       const curves = data.curves.filter(c => !c.link).map(c => ({ points: sampleCurve(c), construction: !!c.construction })).filter(c => c.points.length > 1);
       const fills = (data.profiles ?? []).map(p => ({ outer: loop(p.curves, data.curves), holes: (p.holes ?? []).map(h => loop(h, data.curves)).filter(h => h.length > 2) }))
         .filter(p => p.outer.length > 2);
-      if (curves.length) found.push({ name: f.name, frame, curves, fills });
+      if (curves.length) found.push({ name: f.name, frame, data, curves, fills });
     } catch (error) { console.warn('[cad] sketch preview', f.name, error); }
   }
   if (run !== looseRun) return;
@@ -1123,6 +1152,7 @@ function renderBottom() {
     <div id="tools" class="${items.length > 5 ? 'many' : ''}">${items.map(dockButton).join('')}${chosen ? '' : more}</div></div>`;
 }
 function toolBar() {
+  if (S.tool.selection) return operations.panel(S.tool);
   const t = S.tool, kindIcon = t.kind.replace('-pick', '').replace('pushpull', 'extrude');
   const info = toolInfo(t.kind === 'edit' ? featureLook(t.type)[1] : kindIcon);
   let opts = '', hint = info[3], title = info[1];
@@ -1166,12 +1196,16 @@ function toolBar() {
       <button data-act="value" aria-label="Editar ${esc(spec.label)}"><span>${esc(spec.label)}</span><b>${locked ? esc(ex) : nfmt(spec.val)} <small>mm</small></b>${glyph('pencil')}</button>
       ${adjust(1, 'Sumar', 'plus')}</div>`;
   }
+  if (operations && ['fillet','chamfer','hole','shell','pushpull'].includes(t.kind.replace('-pick',''))) {
+    return operations.solidPanel(t,title,kindIcon,hint,opts,field);
+  }
   const go = `<div class="actions"><button class="go no" data-act="tool-cancel">${needsApply ? 'Cancelar' : 'Cerrar'}</button>`
     + (needsApply ? `<button class="go yes" data-act="tool-apply" ${t.err ? 'disabled' : ''}>${glyph('check')}Aplicar</button>` : '') + '</div>';
   return `<div class="toolbar">${head}${opts ? `<div class="opts">${opts}</div>` : ''}${field}${go}</div>`;
 }
 function renderStatus() {
   const el = $('#status'); if (!el || el.textContent) return;
+  if (lab?.keepSketch && !S.sk && view.bodies.children.length && !S.pending) return;
   let s = '';
   if (S.mode === 'sketch') {
     const sk = S.sk, t = sk.tool, n = sk.pts.length;
@@ -1206,6 +1240,12 @@ function renderSheet() {
     const kp = S.kp, r = kpEval(kp.expr), s = kp.spec;
     const lowOk = !r.ok || s.signed || r.v >= (s.min || 0);
     const self = isParam(kp.start) ? kp.start.trim() : null;
+    if (operations) {
+      sh.innerHTML = compactPad({ kp, r, lowOk, glyph, esc, nfmt, parameters: params().filter(p => p.name !== self) });
+      const screen = sh.querySelector('output');
+      screen.scrollLeft = screen.scrollWidth;
+      return;
+    }
     const keys = [['7', '8', '9', 'back'], ['4', '5', '6', '/'], ['1', '2', '3', '*'], ['.', '0', '-', '+']];
     const lab = { back: glyph('backspace'), '/': '÷', '*': '×', '-': '−' };
     const res = r.ok ? (lowOk ? '= ' + nfmt(r.v) : 'Mínimo ' + (s.min || 0)) : kp.expr ? esc(r.err) + ' · lo comprobará el motor' : '';
@@ -1286,6 +1326,7 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   if (b._lp) { b._lp = false; return; }
   const a = b.dataset.act, id = b.dataset.id, sel = S.sel;
+  if (a.startsWith('op-') && S.tool?.selection) return operations.action(S.tool, a, id);
   switch (a) {
     case 'filter':
       S.filter = id;
@@ -1323,7 +1364,7 @@ app.addEventListener('click', async e => {
     case 'disp': S.display = id; applyDisplay(); return renderUI();
     case 'tool-apply': return applyTool();
     case 'tool-cancel': if (S.tool?.cp != null) return cancelTool(); S.tool = null; clearPick(); return renderUI();
-    case 'turn-profile': return revolveSketch(S.tool.params.sketch);
+    case 'turn-profile': return operations ? operations.open('revolve', S.tool) : revolveSketch(S.tool.params.sketch);
     case 'ex-op': {
       const t = S.tool; t.params.operation = id;
       t.params.direction = (id === 'cut' && t.onFace) !== t.flipped ? 'negative' : 'positive';

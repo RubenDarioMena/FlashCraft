@@ -1,0 +1,103 @@
+// Run after serving designs/mobile over HTTP, just like test.mjs.
+import {chromium} from '@playwright/test';
+import assert from 'node:assert/strict';
+const base = process.argv[2] ?? 'http://127.0.0.1:4292/';
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
+try {
+  for (const [ui,width,height] of [['7a',320,568],['7b',353,593],['7c',390,844]]) {
+    const page=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true});
+    const errors=[];
+    page.on('pageerror',e=>{errors.push(e);console.error(e);});
+    await page.goto(base+ui+'.html');
+    const f=page.frames().find(frame=>frame.parentFrame());
+    const wait=fn=>f.waitForFunction(fn,null,{timeout:15000});
+    const act=(name,id)=>f.locator('[data-act="'+name+'"]'+(id==null?'':'[data-id="'+id+'"]')).last().tap({timeout:5000});
+    const tap=async(x,y,z=8)=>{
+      await f.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      const {x:px,y:py}=await f.evaluate(p=>window.__cad.view.project(p),[x,y,z]);
+      await page.touchscreen.tap(px,py);
+    };
+    const shot=async name=>{
+      if (!process.env.SHOTS) return;
+      await page.waitForTimeout(280);
+      await page.screenshot({path:process.env.SHOTS+'/'+ui+'-'+name+'.png'});
+    };
+    const settled=()=>wait(()=>!window.__cad.S.busy && window.__cad.S.tool?.ran);
+    const idle=()=>wait(()=>!window.__cad.S.tool && !window.__cad.S.busy);
+    await f.waitForFunction(()=>window.__cad?.S.ready,null,{timeout:90000});
+    assert.equal(await f.locator('#status').innerText(),'');
+    await shot('model');
+    await act('tool','revolve');
+    await wait(()=>document.querySelector('[data-profile]'));
+    assert.equal(await f.evaluate(()=>window.__cad.S.tool.ran),false);
+    await shot('profile');
+    await tap(0,10);
+    await wait(()=>document.querySelector('[data-axis="l1"]'));
+    await shot('axis');
+    await act('op-focus','profile');
+    await wait(()=>!document.querySelector('[data-axis]'));
+    await tap(0,10);
+    await wait(()=>document.querySelector('[data-axis="l1"]'));
+    await act('op-axis','y');
+    await wait(()=>window.__cad.S.tool.err && !window.__cad.S.busy);
+    assert.match(await f.locator('.op-note').innerText(),/cruza/);
+    assert.equal(await f.locator('[data-act=tool-apply]:enabled').count(),0);
+    await shot('error');
+    await tap(12,0);
+    await settled();
+    assert.equal(await f.evaluate(()=>window.__cad.S.tool.params.axis),'l1');
+    await shot('preview');
+    if (ui==='7c') {
+      await act('op-focus','result');
+      await act('op-result','cut');
+      await settled();
+      assert.equal(await f.evaluate(()=>window.__cad.S.tool.params.operation),'cut');
+      await act('op-focus','size');
+    }
+    await act('op-edit');
+    await act('kp','4'); await act('kp','0'); await act('kp','0');
+    assert.ok(await f.locator('[data-act=kp-apply]').isDisabled());
+    await act('kp','clear');
+    for (const n of '135.5') await act('kp',n);
+    await shot('keypad');
+    await act('kp-apply');
+    await wait(()=>window.__cad.S.tool.params.angle==='135.5 deg');
+    await settled();
+    await act('op-sym');
+    await wait(()=>window.__cad.S.tool.params.direction==='symmetric');
+    await settled();
+    await act('tool-cancel');
+    await idle();
+    assert.equal(await f.evaluate(()=>window.__cad.cad.timeline.at(-1).name),'Sketch2');
+    await act('tool','extrude');
+    await act('op-profile','0');
+    await settled();
+    await shot('extrude');
+    await act('op-direction','negative');
+    await settled();
+    await act('turn-profile');
+    await wait(()=>window.__cad.S.tool?.kind==='revolve');
+    await act('op-axis','x');
+    await settled();
+    await act('tool-apply');
+    await idle();
+    assert.equal(await f.evaluate(()=>window.__cad.cad.timeline.at(-1).name),'Revolve1');
+    await act('undo');
+    await wait(()=>window.__cad.cad.timeline.at(-1)?.name==='Sketch2');
+    await act('alltools');
+    await act('tool','hole');
+    await wait(()=>window.__cad.S.tool?.kind==='hole-pick');
+    await tap(24,-12);
+    await settled();
+    await shot('hole');
+    await act('value');
+    await act('kp','5');
+    await act('kp-cancel');
+    assert.equal(await f.evaluate(()=>window.__cad.S.tool.params.diameter),'6');
+    await act('tool-cancel');
+    await idle();
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log(ui, width, height, 'OK');
+  }
+} finally { await browser.close(); }

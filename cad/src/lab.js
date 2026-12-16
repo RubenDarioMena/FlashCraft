@@ -1,7 +1,10 @@
 import { radial } from './radial.js';
 // Seven interaction models for the same editor. All tools use the regular data-act handlers.
 export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,toolInfo,catalogue,setSkTool,runTool,applyDisplay,clearPick,guard,sketchSessions}) {
-  const ui = Number(new URLSearchParams(location.search).get('ui')) || 1;
+  const page = new URLSearchParams(location.search).get('ui');
+  const variant = /^7[abc]$/.test(page) ? page[1] : null;
+  const ui = variant ? 7 : Number(page) || 1;
+  if (variant) app.dataset.variant = variant;
   const names = ['Panel','Órbita','Taller','Plano','Historial','Compás','Rotor'];
   app.dataset.ui = ui;
   const dial=ui>=6 && radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,applyDisplay,esc,labelScale:ui===7?1.32:1});
@@ -10,6 +13,13 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
     view.grid.traverse(o=>{if(o.material){o.material.transparent=true;o.material.opacity=.23;}});
   }
   const $ = id => document.getElementById(id);
+  if (ui===7) {
+    new ResizeObserver(([entry]) => {
+      const height = Math.ceil(entry.contentRect.height);
+      app.style.setProperty('--bottom-height',height+'px');
+      app.style.setProperty('--op-height',Math.max(145,height-8)+'px');
+    }).observe($('bottom'));
+  }
   const btn = (act,id,label,art='',on=false) => `<button data-act="${act}" data-id="${esc(id)}" aria-pressed="${on}">${art}<span>${esc(label)}</span></button>`;
   const tool = id => btn('tool',id,toolInfo(id)[1],icon(id),S.sk?.tool===id);
   const tools = ids => ids.map(tool).join('');
@@ -86,6 +96,9 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
       $('sheet').innerHTML=`<div class="sh"><b>Proyecto</b>${btn('sheet-close','','Cerrar',glyph('x'))}</div><div class="project-list">${project()}${btn('display','','Vista',glyph('layers'))}</div>`;
     }
     if(S.sheet==='export') {
+      if(ui===7) $('sheet').insertAdjacentHTML('beforeend',
+        '<div class="rotor-links">'+['7a','7b','7c'].map((v,i)=>
+          `<a target="_top" href="../${v}.html" aria-current="${page===v?'page':'false'}">${v} · ${['Panel','Pasos','Barra'][i]}</a>`).join('')+'</div>');
       $('sheet').insertAdjacentHTML('beforeend',btn('lab-ring','','Ejemplo de revolución',icon('revolve'))+
         '<a class="lab-compare" target="_top" href="../comparar.html">Comparar las siete interfaces →</a>');
     }
@@ -173,5 +186,5 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
   });
   // A finished sketch waits on the model; open the section that holds its operations.
   const sketchDone=()=>{section.model=catalogue.model[0][0];renderUI();};
-  return {render,top,keepSketch:ui===7,sketchDone,color:[0x86b4ec,0x92b9c2,0xcb8b61,0x479bde,0xb897de,0x9db9c1,0x51c6c2][ui-1]};
+  return {render,top,variant,keepSketch:ui===7,sketchDone,color:[0x86b4ec,0x92b9c2,0xcb8b61,0x479bde,0xb897de,0x9db9c1,0x51c6c2][ui-1]};
 }
