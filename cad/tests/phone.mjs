@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { chromium, devices } from '@playwright/test';
 
 const url = process.argv[2] ?? 'http://localhost:4190/';
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'] });
 const context = await browser.newContext({ ...devices['Pixel 7'] });
 const page = await context.newPage();
 const errors = [];
@@ -131,7 +131,7 @@ assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 5);
 assert.equal(await page.evaluate(() => window.__cad.cad.parameters.some(p => p.name === 'P6')), true);
 
 // History can close and reopen the sketch editor, including its camera mode.
-await page.getByRole('button', { name: 'Nuevo croquis' }).click();
+await page.locator('#tools [data-id=sketch]').click();
 await page.getByRole('button', { name: 'XY', exact: true }).click();
 await page.getByRole('button', { name: 'Terminar croquis' }).waitFor();
 await page.getByRole('button', { name: 'Deshacer', exact: true }).click();
@@ -139,7 +139,7 @@ await page.waitForFunction(() => window.__cad.S.mode === 'model' && !window.__ca
 await page.getByRole('button', { name: 'Rehacer' }).click();
 await page.waitForFunction(() => window.__cad.S.mode === 'sketch' && window.__cad.view.panOnly);
 await page.getByRole('button', { name: 'Descartar cambios del croquis' }).click();
-await page.getByRole('button', { name: 'Nuevo croquis' }).waitFor();
+await page.locator('#tools [data-id=sketch]').waitFor();
 
 assert.deepEqual(errors, [], `console errors: ${errors.join(' | ')}`);
 console.log(`ok: volume W 80→100 ${v80.toFixed(1)} → ${v100.toFixed(1)} mm³, circle cut ${cut.toFixed(1)} mm³, STL ${exported.stl} bytes, no console errors`);

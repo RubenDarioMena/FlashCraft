@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => ({
   cacheDir: fileURLToPath(new URL('../node_modules/.vite-cad', import.meta.url)),
   resolve: {
     alias: {
-      '#cad-engine-wasm?url': fileURLToPath(new URL(`./engine/pkg/flashcraft_cad_engine_bg.wasm${mode === 'portal' ? '.gz' : ''}`, import.meta.url)) + '?url',
+      '#cad-engine-wasm?url': fileURLToPath(new URL(mode === 'lab' ? './engine/pkg/SOLIDCRAFT_VERSION' : `./engine/pkg/flashcraft_cad_engine_bg.wasm${mode === 'portal' ? '.gz' : ''}`, import.meta.url)) + '?url',
     },
   },
   worker: { format: 'es' },

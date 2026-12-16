@@ -11,7 +11,17 @@ const READ_ONLY = /^(inspect|model|engine|expr)\.|^(document\.inspect|parameters
 const ready = (async () => {
   const started = performance.now();
   let module = wasmUrl;
-  if (wasmUrl.endsWith('.gz')) {
+  if (import.meta.env.MODE === 'lab') {
+    const base = new URL('../../engine/', self.location.href);
+    const paths = await (await fetch(new URL('chunks.json', base))).json();
+    const parts = await Promise.all(paths.map(async path => {
+      const response = await fetch(new URL(path, base));
+      if (!response.ok) throw new Error('CAD: HTTP ' + response.status);
+      return response.arrayBuffer();
+    }));
+    const stream = new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
+    module = await WebAssembly.compileStreaming(new Response(stream, { headers: { 'Content-Type': 'application/wasm' } }));
+  } else if (wasmUrl.endsWith('.gz')) {
     const response = await fetch(wasmUrl);
     if (!response.ok || !response.body) throw new Error(`WASM: HTTP ${response.status}`);
     const bytes = response.body.pipeThrough(new DecompressionStream('gzip'));
@@ -41,6 +51,40 @@ function snapshot() {
   return { value: { state, meshes, snapshotMs: performance.now() - started }, transfer };
 }
 
+// The first mobile WASM distribution predates executeEdit. Keep the undo boundaries
+// of compound previews in sync with the engine's own checkpoints on that build.
+let groups = [], depth = 0;
+const savedGroups = new Map();
+function legacyEdit(steps) {
+  const { checkpoint } = execute('edit.checkpoint');
+  try {
+    const results = steps.map(([id, params]) => execute(id, params));
+    execute('edit.restore_checkpoint', { checkpoint, forget: true });
+    return results;
+  } catch (error) {
+    execute('edit.restore_checkpoint', { checkpoint });
+    throw error;
+  }
+}
+function trackHistory(method, [id, params], value) {
+  if (method === 'reset' || method === 'load') { groups = []; savedGroups.clear(); }
+  const next = value.state?.undo ?? depth;
+  if (id === 'edit.checkpoint') savedGroups.set(value.result.checkpoint, groups.slice());
+  else if (id === 'edit.restore_checkpoint') {
+    if (!params.forget) groups = savedGroups.get(params.checkpoint)?.slice() ?? [];
+    if (!params.keep) savedGroups.delete(params.checkpoint);
+  } else if (next > depth && method !== 'redo') {
+    groups = groups.filter(g => g.end <= depth);
+    if (method === 'edit') groups.push({ start: depth, end: next });
+  }
+  depth = next;
+}
+function historyStep(back) {
+  const group = groups.find(g => (back ? g.end : g.start) === depth);
+  const count = group ? group.end - group.start : 1;
+  for (let i = 0; i < count; i++) back ? engine.undo() : engine.redo();
+  return snapshot();
+}
 const handlers = {
   run(id, params) {
     const started = performance.now();
@@ -63,12 +107,12 @@ const handlers = {
     return { value: { results, ...shot.value }, transfer: shot.transfer };
   },
   edit(steps) {
-    const results = JSON.parse(engine.executeEdit(JSON.stringify(steps)));
+    const results = engine.executeEdit ? JSON.parse(engine.executeEdit(JSON.stringify(steps))) : legacyEdit(steps);
     const shot = snapshot();
     return { value: { results, ...shot.value }, transfer: shot.transfer };
   },
-  undo() { engine.undo(); return snapshot(); },
-  redo() { engine.redo(); return snapshot(); },
+  undo() { return historyStep(true); },
+  redo() { return historyStep(false); },
   snapshot,
   listCommands(filter) { return { value: JSON.parse(engine.listCommands(filter)) }; },
   exportBytes(format, bodies) {
@@ -87,6 +131,7 @@ onmessage = async ({ data }) => {
     const handler = handlers[method];
     if (!handler) throw new Error(`unknown method ${method}`);
     const { value, transfer = [] } = handler(...args);
+    if (!engine.executeEdit) trackHistory(method, args, value);
     postMessage({ id, ok: true, value }, transfer);
   } catch (error) {
     postMessage({ id, ok: false, error: String(error?.message ?? error), ran: error?.ran });

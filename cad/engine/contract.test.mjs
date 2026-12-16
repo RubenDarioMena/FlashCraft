@@ -46,10 +46,25 @@ test('command registry has every command the editor sends', () => {
   for (const id of [
     'parameters.add', 'parameters.change', 'parameters.list',
     'sketch.create', 'sketch.rectangle.two_point', 'sketch.circle.center', 'sketch.finish', 'sketch.cancel',
-    'solid.extrude', 'solid.fillet', 'solid.hole',
+    'solid.extrude', 'solid.revolve', 'solid.fillet', 'solid.hole',
     'timeline.inspect', 'timeline.suppress', 'timeline.roll_to', 'timeline.delete',
     'document.inspect', 'inspect.measure', 'edit.checkpoint', 'edit.restore_checkpoint', 'edit.undo', 'edit.redo',
   ]) assert.ok(ids.has(id), `missing command ${id}`);
+});
+
+test('revolve selects one profile and follows the angle and sketch axis', () => {
+  const s = session();
+  const { name } = s.run('sketch.create', { plane: 'XY' });
+  s.run('sketch.rectangle.two_point', { p0: [5, 0], p1: [10, 20] });
+  s.run('sketch.rectangle.two_point', { p0: [20, 0], p1: [22, 2] });
+  s.run('sketch.finish');
+  const profile = s.run('sketch.inspect', { sketch: name }).profiles.find(p => p.area_mm2 === 100);
+  for (const [axis, angle, volume] of [['y', 360, 1500 * Math.PI], ['y', 90, 375 * Math.PI], ['x', 180, 1000 * Math.PI]]) {
+    s.run('solid.revolve', { sketch: name, profiles: [profile.index], axis, angle: angle + ' deg', operation: 'new' });
+    near(s.volume(), volume);
+    s.engine.undo();
+    near(s.volume(), 0);
+  }
 });
 
 test('reference part builds with the expected volume and follows W', () => {

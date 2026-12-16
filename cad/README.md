@@ -2,7 +2,15 @@
 
 Editor CAD paramétrico táctil para FlashCraft. El motor es SolidCraft, sin su interfaz, compilado a WebAssembly. La interfaz es propia y táctil.
 
-Estado: **interfaz Glyph sobre el motor real**. Croquis con cotas, restricciones y grados de libertad; extruir, redondeo, chaflán, agujero, vaciado, empujar o tirar; parámetros con teclado de expresiones; historial; exportar STL, 3MF y STEP. El prototipo de la dirección está en `designs/glyph/`.
+Estado: **interfaz Glyph sobre el motor real**. Croquis con cotas, restricciones y grados de libertad; extruir, revolución, redondeo, chaflán, agujero, vaciado, empujar o tirar; parámetros con teclado de expresiones; historial; exportar STL, 3MF y STEP. El prototipo de la dirección está en `designs/glyph/`.
+
+## Revolución y cinco interfaces móviles
+
+Al terminar un croquis cerrado, elige **Revolución** en la vista previa de Extruir. También está en **Más → Crear**. Usa el último croquis. Elige un perfil, un eje local X/Y o una recta del croquis, y un ángulo en grados (0,01–360). Si hay cuerpos, puedes unir, cortar o intersecar. El perfil debe quedar a un lado del eje. La vista previa se descarta con Cancelar y se conserva con Aplicar.
+
+Las cinco entradas en `designs/mobile/1.html` a `5.html` usan la misma app real. Panel agrupa las tareas en pestañas, Órbita despliega herramientas en círculo, Taller organiza el trabajo por etapas, Plano muestra una paleta lateral y parámetros, Historial pone las operaciones editables junto al pulgar. En Taller, Archivo está en Proyecto. En todas, **Archivo → Ejemplo de revolución** abre un anillo parcial. Los diseños se guardan por separado en IndexedDB.
+
+Desde la raíz, tras generar el motor, `node cad/designs/mobile/pack.mjs` compila la versión para alojamiento estático y divide el WASM comprimido para compartirlo entre las cinco páginas. Publicar `designs/mobile/` como unidad. Servir por HTTP(S) para cargar el worker. Para probar la carpeta publicada, usar `node cad/designs/mobile/test.mjs URL_DE_LA_CARPETA/`. Los avisos del motor SolidCraft 0.58.2 y de Three.js están en `designs/mobile/licenses/`.
 
 ## Mediciones (8 dic 2026, SolidCraft v0.58.2)
 
