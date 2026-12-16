@@ -10,3 +10,9 @@ a{display:block;font-weight:600;color:inherit;text-decoration:none;padding:11px 
 a:hover{background:#ffffffaa}a.active{background:#162a49;color:white}a span{font:12px monospace;margin-right:14px;opacity:.75}
 iframe{height:min(860px,96dvh);width:408px;border:8px solid #132035;box-shadow:0 35px 70px -20px #13254066,0 0 0 2px #657086;border-radius:44px;background:white}
 @media(max-width:830px),(max-height:590px){aside{display:none}iframe{width:100%;height:100dvh;border:0;border-radius:0;box-shadow:none}}
+aside{max-height:96dvh;overflow:auto;padding:12px 0}
+aside small{margin:24px 0 10px}
+aside p{margin:14px 0}
+aside nav a{padding-block:8px}
+a.compare{margin-top:8px;color:#2050ae;background:#fff}
+@media(max-width:830px),(max-height:590px){aside{display:none}}

@@ -1,9 +1,12 @@
-// Five interaction models for the same editor. All tools use the regular data-act handlers.
-export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,toolInfo,clearPick,guard,sketchSessions}) {
+import { radial } from './radial.js';
+// Seven interaction models for the same editor. All tools use the regular data-act handlers.
+export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,toolInfo,setSkTool,runTool,applyDisplay,clearPick,guard,sketchSessions}) {
   const ui = Number(new URLSearchParams(location.search).get('ui')) || 1;
-  const names = ['Panel','Órbita','Taller','Plano','Historial'];
+  const names = ['Panel','Órbita','Taller','Plano','Historial','Compás','Rotor'];
   app.dataset.ui = ui;
-  if (ui===2 || ui===4) {
+  const dial=ui>=6 && radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,applyDisplay,esc});
+  if(dial) app.classList.add('radial');
+  if (ui===2 || ui===4 || ui===7) {
     view.grid.traverse(o=>{if(o.material){o.material.transparent=true;o.material.opacity=.23;}});
   }
   const $ = id => document.getElementById(id);
@@ -49,9 +52,19 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
       $('sheet').innerHTML=`<div class="sh"><b>Proyecto</b>${btn('sheet-close','','Cerrar',glyph('x'))}</div><div class="project-list">${project()}${btn('display','','Vista',glyph('layers'))}</div>`;
     }
     if(S.sheet==='export') {
-      $('sheet').insertAdjacentHTML('beforeend',btn('lab-ring','','Ejemplo de revolución',icon('revolve')));
+      $('sheet').insertAdjacentHTML('beforeend',btn('lab-ring','','Ejemplo de revolución',icon('revolve'))+
+        '<a class="lab-compare" target="_top" href="../comparar.html">Comparar las siete interfaces →</a>');
     }
+    if(dial)dial();
     if(!dock || dock.classList.contains('chosen'))return;
+    if(dial){
+      const ids=sk?['line','rect','circle','arc']:['sketch','extrude','revolve','hole'];
+      bar.innerHTML='<div class="strip">'+tools(ids)+more()+'</div>';
+      if(ui===7){
+        side.innerHTML=sk?tools(['polygon','slot','offset']):tools(['fillet','chamfer','shell']);
+      }
+      return;
+    }
     const all=sk?drawing:groups;
     const categories=sk?['Dibujar','Ajustar','Acotar']:['Crear','Modificar','Revisar'];
     const short=sk?['line','rect','circle','arc','dimension']:['sketch','extrude','revolve','hole','measure'];
@@ -114,5 +127,5 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
       renderUI();
     }
   });
-  return {render,top,color:[0x86b4ec,0x92b9c2,0xcb8b61,0x479bde,0xb897de][ui-1]};
+  return {render,top,color:[0x86b4ec,0x92b9c2,0xcb8b61,0x479bde,0xb897de,0x9db9c1,0x51c6c2][ui-1]};
 }

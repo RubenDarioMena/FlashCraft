@@ -4,13 +4,13 @@ Editor CAD paramétrico táctil para FlashCraft. El motor es SolidCraft, sin su 
 
 Estado: **interfaz Glyph sobre el motor real**. Croquis con cotas, restricciones y grados de libertad; extruir, revolución, redondeo, chaflán, agujero, vaciado, empujar o tirar; parámetros con teclado de expresiones; historial; exportar STL, 3MF y STEP. El prototipo de la dirección está en `designs/glyph/`.
 
-## Revolución y cinco interfaces móviles
+## Revolución y siete interfaces móviles
 
 Al terminar un croquis cerrado, elige **Revolución** en la vista previa de Extruir. También está en **Más → Crear**. Usa el último croquis. Elige un perfil, un eje local X/Y o una recta del croquis, y un ángulo en grados (0,01–360). Si hay cuerpos, puedes unir, cortar o intersecar. El perfil debe quedar a un lado del eje. La vista previa se descarta con Cancelar y se conserva con Aplicar.
 
-Las cinco entradas en `designs/mobile/1.html` a `5.html` usan la misma app real. Panel agrupa las tareas en pestañas, Órbita despliega herramientas en círculo, Taller organiza el trabajo por etapas, Plano muestra una paleta lateral y parámetros, Historial pone las operaciones editables junto al pulgar. En Taller, Archivo está en Proyecto. En todas, **Archivo → Ejemplo de revolución** abre un anillo parcial. Los diseños se guardan por separado en IndexedDB.
+Las siete entradas en `designs/mobile/1.html` a `7.html` usan la misma app real. Panel agrupa las tareas en pestañas, Órbita despliega herramientas en círculo, Taller organiza el trabajo por etapas, Plano muestra una paleta lateral y parámetros, Historial pone las operaciones editables junto al pulgar. En Taller, Archivo está en Proyecto. En todas, **Archivo → Ejemplo de revolución** abre un anillo parcial. Los diseños se guardan por separado en IndexedDB.
 
-Desde la raíz, tras generar el motor, `node cad/designs/mobile/pack.mjs` compila la versión para alojamiento estático y divide el WASM comprimido para compartirlo entre las cinco páginas. Publicar `designs/mobile/` como unidad. Servir por HTTP(S) para cargar el worker. Para probar la carpeta publicada, usar `node cad/designs/mobile/test.mjs URL_DE_LA_CARPETA/`. Los avisos del motor SolidCraft 0.58.2 y de Three.js están en `designs/mobile/licenses/`.
+Desde la raíz, tras generar el motor, `node cad/designs/mobile/pack.mjs` compila la versión para alojamiento estático y divide el WASM comprimido para compartirlo entre las siete páginas. Publicar `designs/mobile/` como unidad. Servir por HTTP(S) para cargar el worker. Para probar la carpeta publicada, usar `node cad/designs/mobile/test.mjs URL_DE_LA_CARPETA/`. Los avisos del motor SolidCraft 0.58.2 y de Three.js están en `designs/mobile/licenses/`.
 
 ## Mediciones (8 dic 2026, SolidCraft v0.58.2)
 
@@ -106,3 +106,9 @@ El motor elige caras y aristas con un punto 3D del mundo, que ajusta a la cara o
 ## Aplicar y cancelar
 
 Cada operación toma `edit.checkpoint` antes. **Cancel** hace `edit.restore_checkpoint` y **Done** lo descarta con `forget`. El panel «ajustar» es genérico: lee las entradas de la operación con `timeline.inspect` y las cambia con `parameters.change`. Sirve para cualquier operación y para editar el historial.
+
+### Compás, Rotor y comparación por función
+
+En las versiones 6 y 7, gira la corona superior izquierda y suelta. El sector más cercano al marco (45° hacia abajo y a la derecha) queda seleccionado. También se puede tocar un sector o enfocar la rueda y usar flechas. En croquis, Cota y Recortar ocupan el centro. Para recuperar el método de dibujo gira o toca la corona. Círculo admite centro y radio, extremos del diámetro y tres puntos.
+
+`designs/mobile/comparar.html` muestra capturas de las siete versiones en nueve situaciones. Cada pantalla enlaza con su demo. Para regenerar las imágenes, sirve la carpeta estática y ejecuta `node cad/designs/mobile/screens.mjs URL_DE_LA_CARPETA/`. Este recorrido también verifica el ajuste angular y el círculo por tres puntos.

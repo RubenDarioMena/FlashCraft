@@ -8,7 +8,7 @@ try{
  page.on('response',r=>{if(r.status()>=400)console.log(r.url(),r.status());});
  page.setDefaultTimeout(6000);
  page.on('dialog',d=>d.accept());
- for(let i=1;i<=5;i++){
+ for(let i=Number(process.env.FROM||1);i<=7;i++){
    await page.goto((process.argv[2]||'http://127.0.0.1:4292/')+i+'.html',{waitUntil:'domcontentloaded',timeout:60000});
    const f=await page.locator('iframe').elementHandle().then(el=>el.contentFrame());
    await f.waitForFunction(()=>window.__cad?.S.ready||document.querySelector('#boot.fail'),null,{timeout:90000});

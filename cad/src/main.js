@@ -71,7 +71,7 @@ const S = {
 };
 const cad = new CadClient();
 const view = new Viewport($('#gl'));
-const lab = import.meta.env.MODE === 'lab' ? createLab({ S, cad, view, app, renderUI, icon, glyph, esc, featureLook, toolInfo, clearPick, guard, sketchSessions: () => sketchSessions }) : null;
+const lab = import.meta.env.MODE === 'lab' ? createLab({ S, cad, view, app, renderUI, icon, glyph, esc, featureLook, toolInfo, setSkTool, runTool, applyDisplay, clearPick, guard, sketchSessions: () => sketchSessions }) : null;
 const params = () => cad.parameters.filter(p => !p.model);
 const paramValues = () => Object.fromEntries(cad.parameters.map(p => [p.name, p.value]));
 const isParam = ex => typeof ex === 'string' && params().some(p => p.name === ex.trim());
@@ -320,8 +320,22 @@ function sketchOverlay() {
   const ghost = 'fill="rgba(47,107,255,.08)" stroke="#2F6BFF" stroke-width="2" stroke-dasharray="6 4"';
   if (a.length && cur) {
     const A = sp(...a[0]), B = sp(...cur), L = sp(...a.at(-1));
-    if (t === 'rect') out += `<path d="${pathOf([a[0], [cur[0], a[0][1]], cur, [a[0][0], cur[1]]])}" ${ghost}/>`;
-    if (t === 'circle' || t === 'polygon') out += `<circle cx="${A[0]}" cy="${A[1]}" r="${Math.hypot(B[0] - A[0], B[1] - A[1])}" ${ghost}/>`;
+    if (t === 'rect' && sk.variant==='center') {
+      const [x,y]=a[0].map((v,i)=>2*v-cur[i]);
+      out += `<path d="${pathOf([[x,y],[x,cur[1]],cur,[cur[0],y]])}" ${ghost}/>`;
+    } else if (t === 'rect' && sk.variant==='three') {
+      out += `<polyline points="${[...a,cur].map(p=>sp(...p).join(',')).join(' ')}" ${ghost}/>`;
+    } else if (t === 'rect') out += `<path d="${pathOf([a[0], [cur[0], a[0][1]], cur, [a[0][0], cur[1]]])}" ${ghost}/>`;
+    if (t === 'circle' && sk.variant==='diameter') {
+      out += `<circle cx="${(A[0]+B[0])/2}" cy="${(A[1]+B[1])/2}" r="${Math.hypot(B[0]-A[0],B[1]-A[1])/2}" ${ghost}/>`;
+    } else if(t==='circle' && sk.variant==='three') {
+      const [x,y]=[L[0]-A[0],L[1]-A[1]], [u,v]=[B[0]-A[0],B[1]-A[1]];
+      const d=2*(x*v-y*u),l=x*x+y*y,m=u*u+v*v;
+      if(Math.abs(d)>0.01){
+        const dx=(v*l-y*m)/d,dy=(x*m-u*l)/d;
+        out += `<circle cx="${A[0]+dx}" cy="${A[1]+dy}" r="${Math.hypot(dx,dy)}" ${ghost}/>`;
+      } else out += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" ${ghost}/>`;
+    } else if (t === 'circle' || t === 'polygon') out += `<circle cx="${A[0]}" cy="${A[1]}" r="${Math.hypot(B[0] - A[0], B[1] - A[1])}" ${ghost}/>`;
     if (t === 'line' || t === 'slot' || t === 'arc') out += `<line x1="${L[0]}" y1="${L[1]}" x2="${B[0]}" y2="${B[1]}" ${ghost}/>`;
   }
   for (const p of a) { const s = sp(...p); out += `<circle cx="${s[0]}" cy="${s[1]}" r="4" fill="#2F6BFF" stroke="#fff" stroke-width="1.5"/>`; }
@@ -804,7 +818,7 @@ async function extrudeLastSketch(opts = {}) {
   const anchor = { o: add3(add3(frame.origin, frame.xDir, c[0]), frame.yDir, c[1]), n: frame.normal };
   const p = { sketch: name, distance: '10', operation: view.bodies.children.length ? 'join' : 'new', direction: 'positive' };
   if (opts.curves) p.profiles = profiles.map(q => ({ curves: q.curves }));
-  await startTool('extrude', p, { anchor, onFace: !!opts.onFace, flipped: false });
+  await startTool('extrude', p, { anchor, hasBody: !!view.bodies.children.length, onFace: !!opts.onFace, flipped: false });
 }
 
 // ================================================================ sketch mode
@@ -865,7 +879,14 @@ async function cancelSketch() {
   if (!(await guard(() => cad.run('sketch.cancel')))) return;
   leaveSketch(); renderUI();
 }
-function setSkTool(t) { const sk = S.sk; sk.tool = sk.tool === t ? null : t; sk.pts = []; sk.cur = null; if (t) sk.sel = []; renderUI(); }
+function setSkTool(t) {
+  const sk = S.sk;
+  sk.tool = sk.tool === t ? null : t;
+  if (!['dimension','trim'].includes(sk.tool)) sk.variant = null;
+  sk.pts = []; sk.cur = null;
+  if (t) sk.sel = [];
+  renderUI();
+}
 
 async function skRun(id, params) {
   const r = await guard(() => cad.run(id, params));
@@ -873,7 +894,7 @@ async function skRun(id, params) {
   return r;
 }
 async function tapSketch(x, y) {
-  const sk = S.sk, t = sk.tool;
+  const sk = S.sk, t = sk.tool, variant = sk.variant;
   if (!t) {
     const id = skHit(x, y);
     sk.sel = !id ? [] : sk.sel.includes(id) ? sk.sel.filter(s => s !== id) : [...sk.sel, id];
@@ -884,7 +905,7 @@ async function tapSketch(x, y) {
     const at = screenToSk(x, y);
     if (t === 'trim') return skRun('sketch.trim', { curve: id, at });
     if (t === 'extend') return skRun('sketch.extend', { curve: id, at });
-    if (t === 'offset') return skRun('sketch.offset', { curves: [id], distance: '3' });
+    if (t === 'offset') return skRun('sketch.offset', { curves: [id], distance: variant || '3' });
     if (t === 'construction') return skRun('sketch.construction', { curves: [id] });
     const r = await skRun('sketch.dimension', { entities: [id] });
     const dimId = r?.created?.dimensions?.[0], spec = dimId && sketchSpecs().find(s => s.id === dimId);
@@ -893,27 +914,35 @@ async function tapSketch(x, y) {
   }
   if (t === 'skFillet') {
     const id = skHit(x, y); if (!id || skKind(id) !== 'point') return toast('Toca la esquina');
-    return skRun('sketch.fillet', { point: id, radius: '3' });
+    return skRun('sketch.fillet', { point: id, radius: variant || '3' });
   }
   const s = snapSk(x, y); if (!s) return;
   const p = s.p, a = sk.pts;
   if (t === 'point') return skRun('sketch.point', { point: p });
   if (t === 'line') {
     if (a.length && same2(a.at(-1), p)) { sk.pts = []; sk.cur = null; return renderUI(); }
-    sk.pts = [p];
+    sk.pts = a.length && ['single','mid'].includes(variant) ? [] : [p];
+    if (a.length && variant === 'mid') return skRun('sketch.line.midpoint', {mid:a[0], end:p});
     if (a.length) return skRun('sketch.line', { points: [a.at(-1), p] });
     return renderUI();
   }
-  const need = { rect: 2, circle: 2, polygon: 2, slot: 2, arc: 3 }[t];
+  const need = { rect: variant==='three'?3:2, circle: variant==='three'?3:2, polygon: 2, slot: 2, arc: 3 }[t];
   if (!need) return;
   sk.pts = [...a, p];
   if (sk.pts.length < need) return renderUI();
   const [p0, p1, p2] = sk.pts; sk.pts = []; sk.cur = null;
   const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
   if (len < 1e-6) { renderUI(); return toast('Los puntos coinciden'); }
+  if (t === 'rect' && variant === 'center') return skRun('sketch.rectangle.center', { center:p0, corner:p1 });
+  if (t === 'rect' && variant === 'three') return skRun('sketch.rectangle.three_point', { p0,p1,p2 });
+  if (t === 'circle' && variant === 'diameter') return skRun('sketch.circle.two_point', { p0,p1 });
+  if (t === 'circle' && variant === 'three') return skRun('sketch.circle.three_point', { p0,p1,p2 });
+  if (t === 'arc' && ['cw','ccw'].includes(variant)) return skRun('sketch.arc.center_point', { center:p0,start:p1,end:p2,clockwise:variant==='cw' });
+  if (t === 'slot' && variant === 'overall') return skRun('sketch.slot.overall', { p0,p1,width:fmt(len/3) });
+  if (t === 'slot' && variant === 'mid') return skRun('sketch.slot.center_point', { center:p0,end:p1,width:fmt(len/3) });
   if (t === 'rect') return skRun('sketch.rectangle.two_point', { p0, p1 });
   if (t === 'circle') return skRun('sketch.circle.center', { center: p0, diameter: fmt(2 * len) });
-  if (t === 'polygon') return skRun('sketch.polygon.inscribed', { center: p0, radius: fmt(len), sides: 6, angle: fmt(Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180 / Math.PI) });
+  if (t === 'polygon') return skRun('sketch.polygon.inscribed', { center: p0, radius: fmt(len), sides: Number(variant || 6), angle: fmt(Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180 / Math.PI) });
   if (t === 'slot') return skRun('sketch.slot.center_to_center', { p0, p1, width: fmt(Math.max(1, len / 3)) });
   if (t === 'arc') return skRun('sketch.arc.three_point', { start: p0, end: p1, through: p2 });
 }
@@ -1058,7 +1087,7 @@ function toolBar() {
   const optionNames = { join: 'Unir', cut: 'Cortar', new: 'Nuevo', flip: 'Invertir' };
   const o = (act, id, ic, label, on) => `<button class="opt" data-act="${act}" data-id="${id}" aria-pressed="${!!on}" aria-label="${label}">${icon(ic)}${optionNames[id || ic] ?? label}</button>`;
   if (t.kind === 'extrude') {
-    const op = t.params.operation, any = cad.state?.bodies?.length > 0;
+    const op = t.params.operation, any = t.hasBody;
     opts = (any ? o('ex-op', 'join', 'join', 'Unir al cuerpo', op === 'join') + o('ex-op', 'cut', 'cut', 'Cortar', op === 'cut') : '') + o('ex-op', 'new', 'newBody', 'Cuerpo nuevo', op === 'new') + o('ex-flip', '', 'flip', 'Invertir dirección', t.flipped);
     hint = op === 'cut' ? 'Corta · arrastra la flecha' : 'Arrastra la flecha o toca el valor';
   }
@@ -1106,6 +1135,15 @@ function renderStatus() {
     const sk = S.sk, t = sk.tool, n = sk.pts.length;
     const steps = { rect: ['la <b>primera esquina</b>', 'la <b>esquina opuesta</b>'], circle: ['el <b>centro</b>', 'el <b>borde</b>'], polygon: ['el <b>centro</b>', 'un <b>vértice</b>'],
       slot: ['el <b>primer centro</b>', 'el <b>segundo centro</b>'], arc: ['el <b>inicio</b>', 'el <b>final</b>', 'un <b>punto del arco</b>'], line: ['el <b>inicio</b>', 'el <b>siguiente punto</b>'] };
+    if (sk.variant==='three') {
+      steps.circle=['el primer punto','el segundo punto','el tercer punto'];
+      steps.rect=['el inicio de la base','el fin de la base','el lado opuesto'];
+    }
+    if (sk.variant==='diameter') steps.circle=['un extremo','el otro extremo'];
+    if (sk.variant==='center') steps.rect=['el centro','una esquina'];
+    if (sk.variant==='mid') steps.line=steps.slot=['el punto medio','un extremo'];
+    if (sk.variant==='overall') steps.slot=['un extremo','el otro extremo'];
+    if (['cw','ccw'].includes(sk.variant)) steps.arc=['el centro','el inicio','el final'];
     if (steps[t]) s = 'Toca ' + steps[t][Math.min(n, steps[t].length - 1)];
     else if (t === 'point') s = 'Toca donde va el <b>punto</b>';
     else if (t === 'skFillet') s = 'Toca una <b>esquina</b>';
