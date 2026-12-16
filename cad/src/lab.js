@@ -1,10 +1,10 @@
 import { radial } from './radial.js';
 // Seven interaction models for the same editor. All tools use the regular data-act handlers.
-export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,toolInfo,setSkTool,runTool,applyDisplay,clearPick,guard,sketchSessions}) {
+export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,toolInfo,catalogue,setSkTool,runTool,applyDisplay,clearPick,guard,sketchSessions}) {
   const ui = Number(new URLSearchParams(location.search).get('ui')) || 1;
   const names = ['Panel','Órbita','Taller','Plano','Historial','Compás','Rotor'];
   app.dataset.ui = ui;
-  const dial=ui>=6 && radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,applyDisplay,esc});
+  const dial=ui>=6 && radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,applyDisplay,esc,labelScale:ui===7?1.32:1});
   if(dial) app.classList.add('radial');
   if (ui===2 || ui===4 || ui===7) {
     view.grid.traverse(o=>{if(o.material){o.material.transparent=true;o.material.opacity=.23;}});
@@ -18,6 +18,40 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
   const groups = [['sketch','extrude','revolve'],['fillet','chamfer','hole','shell'],['measure','delete']];
   const drawing = [['line','rect','circle','arc'],['trim','extend','offset','skFillet'],['dimension','construction']];
   let tab=0, mode='', wheel=true;
+  // Rotor: the dock shows one section at a time, chosen from a dropdown, in a sliding strip.
+  const section={model:catalogue.model[0][0],sketch:catalogue.sketch[0][0]}, scroll={};
+  let lastTool=null;
+  const looks={component:'newBody',joint:'rotate',rigid:'join',contact:'intersect'};
+  const slot=id=>{
+    const [,name,,,works]=toolInfo(id);
+    const on=S.sk?.tool===id, ready=!S.sk && S.pending && (id==='extrude'||id==='revolve');
+    return `<button data-act="tool" data-id="${esc(id)}" aria-pressed="${on}" class="${works?'':'soon'} ${ready?'ready':''}">`+
+      `${icon(looks[id]||id)}<span>${esc(name==='Rectángulo'?'Rectáng.':name)}</span>${works?'':'<i>Pronto</i>'}</button>`;
+  };
+  function rotorDock(bar,sk){
+    const key=sk?'sketch':'model', groups=catalogue[key];
+    if(sk && sk.tool!==lastTool){
+      lastTool=sk.tool;
+      const home=groups.find(([,items])=>items.some(t=>t[0]===sk.tool));
+      if(home)section.sketch=home[0];
+    }
+    if(!groups.some(([name])=>name===section[key]))section[key]=groups[0][0];
+    const current=section[key], items=groups.find(([name])=>name===current)[1];
+    const options=groups.map(([name])=>`<option value="${esc(name)}" ${name===current?'selected':''}>${esc(name)}</option>`).join('');
+    $('status').insertAdjacentHTML('afterend',`<label class="section"><select data-lab="section" aria-label="Sección de herramientas">${options}</select>${glyph('chevD')}</label>`);
+    bar.innerHTML=`<div class="rack"><div class="slider" data-key="${key}:${esc(current)}">${items.map(t=>slot(t[0])).join('')}</div>${more()}</div>`;
+    const slider=bar.querySelector('.slider'), memo=slider.dataset.key;
+    const edges=()=>{
+      slider.classList.toggle('from-start',slider.scrollLeft>2);
+      slider.classList.toggle('to-end',slider.scrollLeft+slider.clientWidth<slider.scrollWidth-2);
+    };
+    slider.scrollLeft=scroll[memo]||0;
+    const on=slider.querySelector('[aria-pressed=true]');
+    if(on && (on.offsetLeft<slider.scrollLeft || on.offsetLeft+on.offsetWidth>slider.scrollLeft+slider.clientWidth))
+      slider.scrollLeft=on.offsetLeft-(slider.clientWidth-on.offsetWidth)/2;
+    slider.addEventListener('scroll',()=>{scroll[memo]=slider.scrollLeft;edges();},{passive:true});
+    edges();
+  }
   const side=document.createElement('div');
   side.id='palette';
   app.append(side);
@@ -57,6 +91,11 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
     }
     if(dial)dial();
     if(!dock || dock.classList.contains('chosen'))return;
+    if(ui===7){
+      rotorDock(bar,sk);
+      side.innerHTML=sk?tools(['polygon','slot','offset']):tools(['fillet','chamfer','shell']);
+      return;
+    }
     if(dial){
       const ids=sk?['line','rect','circle','arc']:['sketch','extrude','revolve','hole'];
       bar.innerHTML='<div class="strip">'+tools(ids)+more()+'</div>';
@@ -102,6 +141,11 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
         strip(tools(['sketch','extrude','revolve'])+more());
     }
   }
+  app.addEventListener('change',e=>{
+    if(e.target.dataset.lab!=='section')return;
+    section[S.sk?'sketch':'model']=e.target.value;
+    renderUI();
+  });
   app.addEventListener('click',async e=>{
     const b=e.target.closest('[data-act]'); if(!b)return;
     const act=b.dataset.act;
@@ -127,5 +171,7 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
       renderUI();
     }
   });
-  return {render,top,color:[0x86b4ec,0x92b9c2,0xcb8b61,0x479bde,0xb897de,0x9db9c1,0x51c6c2][ui-1]};
+  // A finished sketch waits on the model; open the section that holds its operations.
+  const sketchDone=()=>{section.model=catalogue.model[0][0];renderUI();};
+  return {render,top,keepSketch:ui===7,sketchDone,color:[0x86b4ec,0x92b9c2,0xcb8b61,0x479bde,0xb897de,0x9db9c1,0x51c6c2][ui-1]};
 }

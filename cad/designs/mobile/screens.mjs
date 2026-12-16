@@ -80,6 +80,13 @@ try{
       const {S,cad,finishSketch}=window.__cad;
       S.sk.data=await cad.query('sketch.inspect');await finishSketch();
     });
+    if(i===7){
+      // Rotor keeps the finished sketch on the model and waits for the operation.
+      await shot('terminado');
+      assert.equal(await page.evaluate(()=>window.__cad.S.tool),null);
+      await page.locator('.rack [data-act=tool][data-id=extrude]').tap();
+      await page.waitForFunction(()=>window.__cad.S.tool?.kind==='extrude');
+    }
     await shot('extrusion');
     await page.locator('[data-act=turn-profile]').tap();
     await page.locator('[data-rev=angle]').fill('270');

@@ -37,7 +37,8 @@ export class Viewport extends EventTarget {
     this.bodies = new THREE.Group();
     this.overlay = new THREE.Group();
     this.sketchLayer = new THREE.Group();
-    this.scene.add(this.bodies, this.overlay, this.sketchLayer);
+    this.wireLayer = new THREE.Group();
+    this.scene.add(this.bodies, this.overlay, this.sketchLayer, this.wireLayer);
 
     this.raycaster = new THREE.Raycaster();
     this.selection = [];
@@ -78,6 +79,7 @@ export class Viewport extends EventTarget {
   bounds() {
     const box = new THREE.Box3();
     for (const object of this.bodies.children) box.expandByObject(object);
+    for (const object of this.wireLayer.children) box.expandByObject(object);
     return box;
   }
 
@@ -248,6 +250,40 @@ export class Viewport extends EventTarget {
       const object = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: line.color ?? COLORS.sketch, depthTest: false }));
       object.renderOrder = 12;
       this.sketchLayer.add(object);
+    }
+    this.requestRender();
+  }
+
+  /**
+   * Finished sketches that no feature uses yet, drawn on their planes in the model view:
+   * [{ frame: {origin, normal, xDir}, curves: [{ points: [[u,v]…], construction }], fills: [{ outer, holes }] }].
+   */
+  showWires(sketches = []) {
+    for (const child of [...this.wireLayer.children]) child.traverse(o => o.geometry?.dispose());
+    this.wireLayer.clear();
+    for (const sketch of sketches) {
+      const group = new THREE.Group();
+      group.matrixAutoUpdate = false;
+      group.matrix.copy(planeFrame(sketch.frame));
+      for (const fill of sketch.fills ?? []) {
+        const shape = new THREE.Shape(fill.outer.map(([u, v]) => new THREE.Vector2(u, v)));
+        for (const hole of fill.holes ?? []) shape.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v))));
+        const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({
+          color: COLORS.sketch, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+        mesh.renderOrder = 11;
+        mesh.raycast = () => {};
+        group.add(mesh);
+      }
+      for (const curve of sketch.curves) {
+        const pts = curve.points.map(([u, v]) => new THREE.Vector3(u, v, 0.05));
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({
+          color: curve.construction ? 0xe08a00 : COLORS.sketch, depthTest: false, transparent: !!curve.construction, opacity: curve.construction ? 0.7 : 1 }));
+        line.renderOrder = 12;
+        line.raycast = () => {};
+        group.add(line);
+      }
+      group.updateMatrixWorld(true);
+      this.wireLayer.add(group);
     }
     this.requestRender();
   }

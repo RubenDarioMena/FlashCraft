@@ -31,7 +31,7 @@ function symbol(kind,key){
   return '';
 }
 
-export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,applyDisplay,esc}) {
+export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,applyDisplay,esc,labelScale=1}) {
   const root=document.createElement('div');
   root.id='dial';
   app.append(root);
@@ -83,7 +83,7 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
       el.setAttribute('transform',`rotate(${a})`);
       // Suppress the opposite label, which would peek out of the top left corner.
       el.lastElementChild.style.visibility=Math.abs(turn(a))>153?'hidden':'visible';
-      el.lastElementChild.setAttribute('transform',`translate(73 73)rotate(${-a})`);
+      el.lastElementChild.setAttribute('transform',`translate(73 73)rotate(${-a})scale(${labelScale})`);
       el.classList.toggle('nearest',i===slot);
     });
     const item=entries[slot%entries.length];

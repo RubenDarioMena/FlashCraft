@@ -37,6 +37,10 @@ const MODEL_TOOLS = [
   ['Inspeccionar', [['measure', 'Medir', 'Volumen, caja y masa del cuerpo; posición de caras y aristas.', 'Toca lo que quieras medir', 1],
     ['section', 'Sección', 'Corta la vista con un plano para ver el interior.', 'Arrastra el plano'],
     ['delete', 'Eliminar', 'Borra operaciones desde el navegador.', 'Toca ⋯ en una operación', 1]]],
+  ['Ensamblar', [['component', 'Componente', 'Agrupa cuerpos en una pieza que se puede mover sola.', 'Toca los cuerpos'],
+    ['joint', 'Junta', 'Une dos componentes y deja libre un giro o un deslizamiento.', 'Toca un punto en cada componente'],
+    ['rigid', 'Fijar', 'Une componentes sin movimiento entre ellos.', 'Toca los componentes'],
+    ['contact', 'Contacto', 'Impide que dos componentes se atraviesen al moverlos.', 'Toca los componentes']]],
 ];
 const SKETCH_TOOLS = [
   ['Dibujar', [['line', 'Línea', 'Segmentos encadenados.', 'Toca puntos; toca el último otra vez para terminar', 1], ['rect', 'Rectángulo', 'Rectángulo por dos esquinas.', 'Toca dos esquinas opuestas', 1],
@@ -71,7 +75,7 @@ const S = {
 };
 const cad = new CadClient();
 const view = new Viewport($('#gl'));
-const lab = import.meta.env.MODE === 'lab' ? createLab({ S, cad, view, app, renderUI, icon, glyph, esc, featureLook, toolInfo, setSkTool, runTool, applyDisplay, clearPick, guard, sketchSessions: () => sketchSessions }) : null;
+const lab = import.meta.env.MODE === 'lab' ? createLab({ S, cad, view, app, renderUI, icon, glyph, esc, featureLook, toolInfo, catalogue: { model: MODEL_TOOLS, sketch: SKETCH_TOOLS }, setSkTool, runTool, applyDisplay, clearPick, guard, sketchSessions: () => sketchSessions }) : null;
 const params = () => cad.parameters.filter(p => !p.model);
 const paramValues = () => Object.fromEntries(cad.parameters.map(p => [p.name, p.value]));
 const isParam = ex => typeof ex === 'string' && params().some(p => p.name === ex.trim());
@@ -230,8 +234,8 @@ function sampleCurve(c) {
   return [];
 }
 const same2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4;
-function loop(ids) {
-  const curves = ids.map(id => S.sk.data.curves.find(c => c.id === id)).filter(Boolean).map(sampleCurve).filter(p => p.length);
+function loop(ids, all = S.sk.data.curves) {
+  const curves = ids.map(id => all.find(c => c.id === id)).filter(Boolean).map(sampleCurve).filter(p => p.length);
   if (!curves.length) return [];
   const out = [...curves.shift()];
   while (curves.length) {
@@ -749,7 +753,7 @@ async function activateTool(id) {
   switch (id) {
     case 'sketch': if (sel?.kind === 'face') return enterSketch({ plane: { face: sel.point }, onFace: true }); return startTool('plane');
     case 'revolve': return revolveSketch();
-    case 'extrude': return extrudeLastSketch();
+    case 'extrude': return extrudeLastSketch(S.pending?.sketch === cad.timeline.filter(f => /^sketch/i.test(f.type)).at(-1)?.name ? S.pending : {});
     case 'fillet': if (sel?.kind === 'edge') return startTool('fillet', { edges: [sel.point], radius: '3' }); return pick('fillet', 'Toca la arista que quieres redondear');
     case 'chamfer': if (sel?.kind === 'edge') return startTool('chamfer', { edges: [sel.point], distance: '2' }); return pick('chamfer', 'Toca la arista que quieres achaflanar');
     case 'hole': if (sel?.kind === 'face') return startTool('hole', { position: sel.point, diameter: '6' }); return pick('hole', 'Toca la cara donde va el agujero');
@@ -872,6 +876,14 @@ async function finishSketch() {
   leaveSketch(); renderUI();
   if (sk.isNew && profiles) {
     const curves = sk.onFace ? sk.data.curves.filter(curve => !curve.link).map(curve => curve.id) : undefined;
+    // Rotor leaves the drawing on the model and lets the person choose the operation.
+    if (lab?.keepSketch) {
+      S.pending = { sketch: sk.name, curves, onFace: sk.onFace };
+      lab.sketchDone();
+      await showLooseSketches(true);
+      view.fit();
+      return toast('Croquis terminado · elige una operación');
+    }
     await extrudeLastSketch({ sketch: sk.name, curves, onFace: sk.onFace });
   }
 }
@@ -990,7 +1002,37 @@ async function applyConstraint(k) {
 function renderUI() {
   if (!S.ready) return;
   renderTop(); renderRail(); renderBrowser(); renderBottom(); renderSheet(); renderStatus(); lab?.render();
+  if (lab?.keepSketch) {
+    const key = `${cad.state.revision}|${S.mode}|${S.tool?.kind ?? ''}|${S.tool?.params?.sketch ?? ''}`;
+    if (key !== looseKey) { looseKey = key; showLooseSketches(); }
+  }
   view.requestRender();
+}
+
+// Finished sketches that no operation uses yet stay drawn on the model until one does.
+let looseKey = '', looseRun = 0, looseShown = [];
+async function showLooseSketches(force = false) {
+  const run = ++looseRun;
+  const using = S.tool?.params?.sketch;
+  if (S.mode !== 'model') { looseShown = []; return view.showWires([]); }
+  if (S.tool && !force) return view.showWires(looseShown.filter(s => s.name !== using));
+  const found = [];
+  const marker = cad.state.marker ?? cad.timeline.length;
+  for (const f of cad.timeline.slice(0, marker).filter(f => /^sketch/i.test(f.type))) {
+    try {
+      const dep = await cad.query('timeline.dependents', { feature: f.name });
+      if (dep.deleted_with_it?.length || dep.would_fail?.length) continue;
+      const { data, frame } = await sketchFrame(f.name);
+      const curves = data.curves.filter(c => !c.link).map(c => ({ points: sampleCurve(c), construction: !!c.construction })).filter(c => c.points.length > 1);
+      const fills = (data.profiles ?? []).map(p => ({ outer: loop(p.curves, data.curves), holes: (p.holes ?? []).map(h => loop(h, data.curves)).filter(h => h.length > 2) }))
+        .filter(p => p.outer.length > 2);
+      if (curves.length) found.push({ name: f.name, frame, curves, fills });
+    } catch (error) { console.warn('[cad] sketch preview', f.name, error); }
+  }
+  if (run !== looseRun) return;
+  looseShown = found;
+  view.showWires(found.filter(s => !S.tool || s.name !== using));
+  if (S.pending && !found.some(s => s.name === S.pending.sketch)) { S.pending = null; renderUI(); }
 }
 const brand = `<svg class="brand" viewBox="0 0 36 36" aria-hidden="true">
   <path fill="#75caff" d="M18 1 34 10 18 19 2 10Z"/>
@@ -1149,7 +1191,7 @@ function renderStatus() {
     else if (t === 'skFillet') s = 'Toca una <b>esquina</b>';
     else if (t) s = 'Toca una <b>curva</b>';
     else if (!sk.sel.length) s = sk.data.curves.length ? 'Toca una curva para ver sus <b>restricciones</b>' : 'Elige una herramienta de <b>dibujo</b>';
-  } else if (!S.tool) s = !view.bodies.children.length ? 'Empieza con un <b>croquis</b>' :
+  } else if (!S.tool) s = S.pending ? 'Elige una <b>operación</b> para el croquis' : !view.bodies.children.length ? 'Empieza con un <b>croquis</b>' :
     S.filter === 'face' ? 'Toca una <b>cara</b>' : S.filter === 'edge' ? 'Toca una <b>arista</b>' : 'Toca una <b>cara</b> o una <b>arista</b>';
   el.innerHTML = s;
 }
