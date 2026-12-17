@@ -67,6 +67,7 @@ try {
   await wait(()=>window.__cad.S.kp.expr==='5');
   assert.deepEqual(await state(),after);
   await action('kp-apply');
+  await wait(()=>!window.__cad.S.sheet && !window.__cad.S.busy && window.__cad.S.sk.glyphs.some(g=>g.dimension && g.value===5));
   assert.deepEqual((await state()).sides,[[-22,-15],[25,-10],[25,0],[-25,0]]);
   await action('undo');
   assert.deepEqual(await state(),after);
