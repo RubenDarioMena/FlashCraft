@@ -190,8 +190,6 @@
 #app.radial #rowbar{margin-bottom:8px}
 #app.radial[data-ui="7"]{--rim:#192d3a;--hub:#10202a;--split:#385563;--dialInk:#dcf5f8;--bg:#10212e;--navy:#133244;--blue:#006b68;--signal:#ff851a;--dialSize:clamp(250px,75vw,316px)}
 #app[data-ui="7"][data-mode=sketch]{--bg:#e2eef1}
-/* These sketch shortcuts are also in the scrollable Dibujar and Editar groups. */
-#app[data-variant=c][data-mode=sketch] #palette{display:none}
 [data-ui="7"] #dial .slice .gi,[data-ui="7"] #dial .hub .gi{filter:brightness(1.6) saturate(.75)}
 [data-ui="7"] #dial .slice text{font-family:ui-monospace,monospace;font-size:10px}
 [data-ui="7"] #dial .hub{box-shadow:inset 0 0 0 4px #2a4858,inset 0 0 0 6px #1b3440}
@@ -371,6 +369,8 @@
 .np-label b,.np-label span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-label span{flex-shrink:0;max-width:75%}
 .np-label .bad{color:#ad3523}
+.np-screen,.np-screen output,.tag{touch-action:none;user-select:none;cursor:ns-resize}
+#app[data-variant] .tag.on{z-index:41}
 .np-screen{background:white;box-shadow:inset 0 -2px #037e7b;border-radius:8px 8px 0 0;padding:0 9px;height:40px}
 .np-screen output{font-size:20px;text-align:right;font-weight:600;flex:1;overflow:auto;white-space:nowrap;scrollbar-width:none}
 .np-screen output.fresh{color:#00706c}

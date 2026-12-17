@@ -112,15 +112,12 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
     if(!dock || dock.classList.contains('chosen'))return;
     if(ui===7){
       rotorDock(bar,sk);
-      side.innerHTML=sk?tools(['polygon','slot','offset']):tools(['fillet','chamfer','shell']);
+      if (variant!=='c') side.innerHTML=sk?tools(['polygon','slot','offset']):tools(['fillet','chamfer','shell']);
       return;
     }
     if(dial){
       const ids=sk?['line','rect','circle','arc']:['sketch','extrude','revolve','hole'];
       bar.innerHTML='<div class="strip">'+tools(ids)+more()+'</div>';
-      if(ui===7){
-        side.innerHTML=sk?tools(['polygon','slot','offset']):tools(['fillet','chamfer','shell']);
-      }
       return;
     }
     const all=sk?drawing:groups;

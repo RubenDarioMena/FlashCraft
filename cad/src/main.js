@@ -1,3 +1,4 @@
+import { filletHandle, changeFillet } from './sketch-fillet.js';
 import { profileRings } from './profile-rings.js';
 // FlashCraft CAD: touch editor with a contextual tool panel. Illustrated tools in a thumb-zone dock, contextual bars on what you
 // tap, values edited on the model (drag a tag, tap it for an expression keypad) and a 2D sketch
@@ -271,7 +272,7 @@ const BSYM = {
 const GLYPH_KEY = { horizontal: 'H', vertical: 'V', fix: 'fix', fixed: 'fix', parallel: 'par', perpendicular: 'perp', tangent: 'tan', equal: 'eq', concentric: 'conc', symmetry: 'sym', symmetric: 'sym', midpoint: 'mid', collinear: 'coll' };
 
 function sketchOverlay() {
-  const sk = S.sk, d = sk.data; if (!d) return '';
+  const sk = S.sk, d = sk.preview ?? sk.data; if (!d) return '';
   const w = W(), h = H(), f = sk.frame, ppm = pxPerMm(f.origin);
   let out = '';
   // grid in the sketch plane
@@ -431,10 +432,15 @@ function sketchSpecs() {
     if (!g.dimension || g.value == null) continue;
     const p = cad.parameters.find(q => q.name === g.param);
     const angle = /angle|angular/i.test(g.name), dia = /diameter/i.test(g.name), rad = /radius/i.test(g.name);
-    out.push({ id: g.id, screen: sp(...g.at), val: g.value, param: p && isParam(p.expression) ? p.expression.trim() : null, prefix: dia ? 'Ø' : rad ? 'R' : '', unit: angle ? '°' : '', dim: true, drv: !g.driven,
+    const fillet = filletHandle(sk.data,g);
+    out.push({ fillet, id: g.id, screen: sp(...g.at), val: g.value, param: p && isParam(p.expression) ? p.expression.trim() : null, prefix: dia ? 'Ø' : rad ? 'R' : '', unit: angle ? '°' : '', dim: true, drv: !g.driven,
       label: dia ? 'Diámetro' : rad ? 'Radio' : angle ? 'Ángulo' : 'Cota', iconName: dia ? 'dDiameter' : rad ? 'dRadius' : angle ? 'dAngle' : 'dLinear',
       get: () => cad.parameters.find(q => q.name === g.param)?.expression ?? fmt(g.value),
-      set: ex => guard(async () => { await cad.run('parameters.change', { name: g.param, expression: ex }); await refreshSketch(); }), min: 0.01, driven: g.driven });
+      set: ex => guard(async () => {
+        if (fillet) await changeFillet(cad, fillet, g.param, ex, kpEval(ex).v);
+        else await cad.run('parameters.change', { name: g.param, expression: ex });
+        await refreshSketch();
+      }), min: 0.01, driven: g.driven });
   }
   return out;
 }
@@ -458,7 +464,8 @@ function placeTags() {
     const cls = 'tag' + (s.dim ? ' dim' : '') + (s.drv ? ' drv' : '') + (S.kp?.spec.id === s.id ? ' on' : '');
     if (el.className !== cls) el.className = cls;
     const pre = s.prefix && (!s.param || s.prefix === 'Ø') ? s.prefix : '';
-    const html = `${s.param ? `<span class="p">${esc(s.param)}</span>` : ''}${esc(pre)}${pre.length > 1 ? ' ' : ''}${Number.isFinite(s.val) ? nfmt(s.val) : '?'}${s.dim ? esc(s.unit ?? '') : '<span class="u">mm</span>'}`;
+    const displayed = S.kp?.spec.id === s.id ? kpEval(S.kp.expr).v ?? s.val : s.val;
+    const html = `${s.param ? `<span class="p">${esc(s.param)}</span>` : ''}${esc(pre)}${pre.length > 1 ? ' ' : ''}${Number.isFinite(displayed) ? nfmt(displayed) : '?'}${s.dim ? esc(s.unit ?? '') : '<span class="u">mm</span>'}`;
     if (el._h !== html) { el.innerHTML = html; el._h = html; el.setAttribute('aria-label', `${s.label}: ${fmt(s.val)}. Arrastra para ajustar, toca para escribir`); }
   }
   for (const [id, el] of tagEls) if (!seen.has(id)) { el.remove(); tagEls.delete(id); }
@@ -472,31 +479,102 @@ function placeTags() {
     mc.style.top = Math.max(68 + mc.offsetHeight, S.mcard.y - 18) + 'px';
   } else mc?.remove();
 }
-// Drag a tag sideways to change its value; a tap opens the keypad. Engine runs are coalesced: while
-// one runs, only the latest value waits.
+// Use the same vertical scale for model tags and the calculator display.
+function dragValue(spec, initial, dy) {
+  const step = spec.unit === '°' || Math.abs(initial) > 50 ? 1 : 0.5;
+  const low = spec.signed ? -Infinity : spec.min ?? 0;
+  const high = spec.fillet ? Math.floor((spec.fillet.limit-1e-6)*100)/100 : spec.max ?? Infinity;
+  return Math.min(high,Math.max(low, initial + Math.round(dy/6)*step));
+}
+
+// Capture on a stable parent because the calculator keys are redrawn as the value changes.
+function bindCalculatorDrag() {
+  let drag;
+  app.addEventListener('pointerdown', e => {
+    const kp = S.kp;
+    if (!kp || !e.isPrimary || !e.target.closest('.np-screen,.tag.on')) return;
+    e.stopPropagation();
+    const initial = kpEval(kp.expr).v;
+    if (!Number.isFinite(initial)) return;
+    app.setPointerCapture(e.pointerId);
+    drag = {kp,initial,expr:kp.expr,fresh:kp.fresh,y:e.clientY,id:e.pointerId};
+  },true);
+  app.addEventListener('pointermove', e => {
+    if (!drag || drag.id !== e.pointerId || drag.kp !== S.kp) return;
+    const {kp,y,initial} = drag;
+    const dy = y-e.clientY;
+    if (!drag.moved && Math.abs(dy)<5) return;
+    drag.moved = true;
+    const value = dragValue(kp.spec,initial,dy);
+    const next = value === initial ? drag.expr : fmt(value);
+    if (kp.expr === next) return;
+    kp.expr = next;
+    kp.fresh = value === initial && drag.fresh;
+    renderSheet();
+    placeTags();
+  });
+  function finish(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (e.type !== 'pointerup' && drag.kp === S.kp) {
+      S.kp.expr = drag.expr;
+      S.kp.fresh = drag.fresh;
+      renderSheet();
+      placeTags();
+    }
+    drag = null;
+  }
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) app.addEventListener(type,finish);
+}
+if (operations) bindCalculatorDrag();
+
 function bindTag(el) {
-  let st = null;
+  let st = null, tapped = null;
+  el.addEventListener('click', () => {
+    if (tapped) openKeypad(tapped);
+    tapped = null;
+  });
   el.addEventListener('pointerdown', e => {
     const s = tagSpecs.get(el.dataset.tag); if (!s || s.driven) return;
     e.stopPropagation(); el.setPointerCapture(e.pointerId);
-    st = { x: e.clientX, v0: s.val, moved: false };
+    st = { y: e.clientY, v0: s.val, moved: false, sk: S.sk, spec: s, pointer: e.pointerId };
+    tapped = null;
   });
   el.addEventListener('pointermove', e => {
-    if (!st) return; const s = tagSpecs.get(el.dataset.tag); if (!s || !Number.isFinite(st.v0)) return;
-    const dx = e.clientX - st.x;
-    if (!st.moved && Math.abs(dx) < 5) return;
+    if (!st || e.pointerId !== st.pointer || !Number.isFinite(st.v0)) return;
+    const s = st.spec;
+    const dy = st.y - e.clientY;
+    if (!st.moved && Math.abs(dy) < 5) return;
     st.moved = true;
-    const step = Math.abs(st.v0) > 50 ? 1 : 0.5;
-    let v = st.v0 + Math.round(dx / 6) * step;
-    if (!s.signed) v = Math.max(s.min || 0, v);
+    const v = dragValue(s,st.v0,dy);
+    if (st.value === v) return;
+    st.value = v;
+    if (s.fillet) {
+      if (st.sk !== S.sk) return;
+      // Preview only. Intermediate pointer samples must not create undo entries.
+      st.sk.preview = s.fillet.preview(v);
+      drawOverlay();
+      el.textContent = 'R' + nfmt(v);
+      el._h = null;
+      return;
+    }
     latest(s.id, () => s.set(fmt(v)));
   });
-  const end = () => {
-    if (!st) return; const s = tagSpecs.get(el.dataset.tag), moved = st.moved; st = null;
-    if (s && !moved) openKeypad(s);
+  const end = e => {
+    if (!st || e.pointerId !== st.pointer) return;
+    const {spec,sk,moved,value,v0} = st;
+    st = null;
+    const accepted = e.type === 'pointerup';
+    if (spec.fillet && sk === S.sk) {
+      delete sk.preview;
+      if (accepted && value != null && Math.abs(value-v0)>1e-7)
+        return spec.set(fmt(value)).finally(renderUI);
+      drawOverlay(); placeTags();
+    }
+    if (accepted && !moved && sk === S.sk) tapped = spec;
   };
   el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', () => { st = null; });
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('lostpointercapture', end);
 }
 const lanes = new Map();
 function latest(key, job) {
@@ -1294,6 +1372,7 @@ function renderSheet() {
       sh.innerHTML = compactPad({ kp, r, lowOk, glyph, esc, nfmt, parameters: params().filter(p => p.name !== self) });
       const screen = sh.querySelector('output');
       screen.scrollLeft = screen.scrollWidth;
+      screen.title = 'Arrastra hacia arriba para aumentar o hacia abajo para reducir';
       return;
     }
     const keys = [['7', '8', '9', 'back'], ['4', '5', '6', '/'], ['1', '2', '3', '*'], ['.', '0', '-', '+']];
