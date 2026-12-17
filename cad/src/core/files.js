@@ -1,6 +1,7 @@
 // Keeping and sharing designs on the device. Web: IndexedDB and a download. Inside the Android app
 // (Capacitor): the system share sheet, through @capacitor/filesystem and @capacitor/share.
-const DB = import.meta.env.MODE === 'lab' ? 'flashcraft-lab-' + new URLSearchParams(location.search).get('ui') : 'flashcraft-cad';
+const query = new URLSearchParams(location.search);
+const DB = import.meta.env.MODE === 'lab' ? 'flashcraft-lab-' + (query.has('wheels') ? 'wheels' : query.get('ui')) : 'flashcraft-cad';
 const STORE = 'designs';
 
 function openDb() {

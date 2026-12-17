@@ -1,3 +1,4 @@
+import { wheelDemo } from './wheel-demo.js';
 import { planeDial } from './planes.js';
 // Angles are clockwise in screen coordinates. The reticle stays fixed at +45°.
 const modes = {
@@ -113,6 +114,8 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
     const b=root.getBoundingClientRect();
     return Math.atan2(e.clientY-b.y-b.height/2,e.clientX-b.x-b.width/2)*180/Math.PI;
   }
+  const demo = new URLSearchParams(location.search).has('wheels') &&
+    wheelDemo({app,root,S,choose,angle,draw,turn});
   root.onpointerdown=e=>{
     if(!e.isPrimary || e.button!==0 || e.target.closest('button'))return;
     e.preventDefault();root.setPointerCapture(e.pointerId);
@@ -128,7 +131,7 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
   root.onpointerup=e=>{
     if(drag?.id!==e.pointerId)return;
     const delta=Math.abs(drag.delta)<3?turn(45-angle(e)):drag.delta;
-    drag=null;choose(delta);
+    drag=null;choose(delta);if(demo)demo.picked();
   };
   root.onlostpointercapture=()=>{if(drag){drag=null;renderUI();}};
   root.onkeydown=e=>{
@@ -170,6 +173,7 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
       const cap=document.createElement('strong');cap.className='dial-caption';container.prepend(cap);
     }
     draw();
+    if(demo)demo.update();
   }
   return render;
 }

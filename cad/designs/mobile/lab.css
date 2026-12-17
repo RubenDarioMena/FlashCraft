@@ -478,3 +478,30 @@
 @media(max-width:374px){
   #app[data-ui="7"] #tools .slider:has([data-id=workplane]) button span{font-size:10px;letter-spacing:-.25px}
 }
+
+/* 7c wheel experiments, only mounted in ruedas.html */
+[data-wheel] #dial{transition:transform .24s cubic-bezier(.2,.8,.25,1),opacity .18s}
+[data-wheel-state=closed] #dial{transform:translate(-10px,-34px) rotate(-55deg) scale(.16);opacity:0;pointer-events:none;visibility:hidden;transition:transform .23s,opacity .18s,visibility 0s .23s}
+[data-wheel="2"][data-wheel-state=closed] #dial{transform:translateX(-98%)}
+[data-wheel="3"][data-wheel-state=closed] #dial{transform:scale(.55) translateY(-45%)}
+[data-wheel] #dial.tracking{transition:none}
+#wheel-handle,#wheel-pin{position:absolute;z-index:25;top:max(10px,env(safe-area-inset-top));left:10px;display:flex;align-items:center;justify-content:center;width:50px;height:50px;border-radius:50%;background:linear-gradient(155deg,#244251,#102532);border:1px solid #446271;color:#e8fbff;box-shadow:0 4px 14px #05101755,inset 0 0 0 3px #112530;touch-action:none;transition:background .2s;user-select:none}
+#wheel-handle::after{content:"";position:absolute;inset:-1px;border:3px solid transparent;border-bottom-color:var(--signal);border-radius:inherit;transform:rotate(-45deg);pointer-events:none}
+#wheel-handle .picked{width:27px;height:27px}
+#wheel-handle .gi{filter:brightness(0) invert(1)}
+#wheel-pin svg,#wheel-handle .fold{width:21px;height:21px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#wheel-handle :is(.fold,span),#wheel-pin[hidden]{display:none}
+#wheel-pin{left:63px;width:38px;height:38px;top:max(16px,env(safe-area-inset-top));color:#a7c7d1}
+#wheel-pin[aria-pressed=true],#wheel-handle.fixed{color:#092739;background:#71eadb;border-color:#71eadb;box-shadow:0 2px 10px #06151e55}
+[data-wheel="2"][data-wheel-state=closed] #wheel-handle{left:-8px;top:17%;width:47px;height:66px;border-radius:0 38px 38px 0;padding-left:6px;border-right:3px solid var(--signal)}
+[data-wheel="2"] #wheel-handle::after,[data-wheel="3"] #wheel-handle::after,[data-wheel-state=open] #wheel-handle::after{display:none}
+[data-wheel="3"][data-wheel-state=closed] #wheel-handle{width:auto;max-width:136px;padding:0 13px;gap:6px;height:44px;border-radius:18px}
+[data-wheel="3"][data-wheel-state=closed] #wheel-handle span{display:block;font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-wheel="3"][data-wheel-state=closed] #wheel-handle .fold{display:block;transform:rotate(180deg);width:14px;color:var(--signal)}
+[data-wheel="3"] #wheel-handle .picked{width:22px;flex-shrink:0}
+[data-wheel-state=open] :is(#wheel-handle,#wheel-pin){top:calc(var(--dialSize)/2 + max(66px,env(safe-area-inset-top) + 54px));width:40px;height:40px}
+[data-wheel-state=open] #wheel-pin{left:55px}
+[data-wheel-state=open] #wheel-handle .picked{display:none}
+[data-wheel-state=open] #wheel-handle .fold{display:block}
+[data-wheel="2"] #wheel-handle .fold{transform:rotate(-90deg)}
+@media(prefers-reduced-motion:reduce){[data-wheel] #dial,#wheel-pin,#wheel-handle{transition:none!important}}
