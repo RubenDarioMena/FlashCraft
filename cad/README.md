@@ -2,27 +2,29 @@
 
 Editor CAD paramétrico táctil para FlashCraft. El motor es SolidCraft, sin su interfaz, compilado a WebAssembly. La interfaz es propia y táctil.
 
-Estado: **interfaz Glyph sobre el motor real**. Croquis con cotas, restricciones y grados de libertad; extruir, revolución, redondeo, chaflán, agujero, vaciado, empujar o tirar; parámetros con teclado de expresiones; historial; exportar STL, 3MF y STEP. El prototipo de la dirección está en `designs/glyph/`.
+**Rotor 7c es la interfaz móvil canónica** desde la versión 1.1.0. El APK abre el editor directamente, con el motor y sus licencias incluidos. La app se identifica como `io.github.rubendariomena.flashcraft.cad`. Conserva un guardado local distinto de los prototipos A y B y del navegador.
 
-## Revolución y siete interfaces móviles
+[Descargar el APK de prueba](builds/FlashCraft-CAD-1.1.0.apk) · [SHA-256](builds/SHA256SUMS.txt) · [Ciclo 2, propuestas desde el número 1](designs/mobile/README.md)
 
-Al terminar un croquis cerrado, elige **Revolución** en la vista previa de Extruir. También está en **Más → Crear**. Usa el último croquis. Elige un perfil, un eje local X/Y o una recta del croquis, y un ángulo en grados (0,01–360). Si hay cuerpos, puedes unir, cortar o intersecar. El perfil debe quedar a un lado del eje. La vista previa se descarta con Cancelar y se conserva con Aplicar.
+La firma es de pruebas. Para actualizar una instalación del mismo identificador, Android exige una firma compatible. Antes de desinstalar, exporta los diseños que quieras conservar.
 
-Las siete entradas en `designs/mobile/1.html` a `7.html` usan la misma app real. Panel agrupa las tareas en pestañas, Órbita despliega herramientas en círculo, Taller organiza el trabajo por etapas, Plano muestra una paleta lateral y parámetros, Historial pone las operaciones editables junto al pulgar. En Taller, Archivo está en Proyecto. En todas, **Archivo → Ejemplo de revolución** abre un anillo parcial. Los diseños se guardan por separado en IndexedDB.
+## Uso en móvil
 
-Desde la raíz, tras generar el motor, `node cad/designs/mobile/pack.mjs` compila la versión para alojamiento estático y divide el WASM comprimido para compartirlo entre las siete páginas. Publicar `designs/mobile/` como unidad. Servir por HTTP(S) para cargar el worker. Para probar la carpeta publicada, usar `node cad/designs/mobile/test.mjs URL_DE_LA_CARPETA/`. Los avisos del motor SolidCraft 0.58.2 y de Three.js están en `designs/mobile/licenses/`.
-
-### Rotor 7a, 7b y 7c
-
-Las tres variantes de `designs/mobile/` tienen guardados independientes. 7a reúne las entradas en un panel, 7b guía la selección paso a paso y 7c muestra una fila de opciones para el control activo. En 7c toca de nuevo el control para plegar la fila.
+En **Visualización → Rueda selectora**, Núcleo permanece abierto hasta tocar la flecha. Automático se adapta a la tarea y admite fijar el estado con la chincheta. Arrastra los números verticalmente para ajustarlos. El botón ± permite invertir una revolución entre 0,01° y 360° en ambos sentidos.
 
 En **Revolución**, toca el semicírculo de la pieza inicial y después su diámetro. También puedes cambiar de croquis, elegir un perfil por su área y usar una recta, un eje local o una arista de la pieza. El ángulo abre el teclado compacto. En **Extruir**, elige el perfil, el sentido y la distancia. **Cancelar** restaura el modelo y **Aplicar** confirma una sola operación.
 
-En 7a y 7c, **Crear → Plano** y **Croquis → Nuevo plano** abren el editor de dos filas. En 7a se ven las referencias juntas y el dial ajusta el valor cuando hay una cota. En 7c, elige una pestaña para ver sus opciones y usa el dial o **Tipo → Más** para cambiar de método. Puedes construir por desfase, ángulo, plano medio, tres puntos, tangencia, dos aristas, paralela por punto, perpendicular, eje y punto, normal en punto o posición en una trayectoria.
+**Crear → Plano** y **Croquis → Nuevo plano** abren el editor de dos filas. Elige una pestaña para ver sus opciones y usa el dial o **Tipo → Más** para cambiar de método. Puedes construir por desfase, ángulo, plano medio, tres puntos, tangencia, dos aristas, paralela por punto, perpendicular, eje y punto, normal en punto o posición en una trayectoria.
 
 Toca la pieza para reemplazar la referencia activa. Los puntos se ajustan a vértices cercanos cuando el modelo los proporciona. Los demás quedan fijos en el espacio. El contorno dorado muestra el plano y la flecha marca su normal. Gira la pieza para revisar el cruce. La X descarta la vista previa y la palomita confirma el plano en el historial. Toca **Croquis en Plano 1** para usarlo de inmediato o elígelo más tarde desde **Croquis**.
 
-Ejecuta `node cad/designs/mobile/operations.test.mjs URL_DE_LA_CARPETA/` con la carpeta servida por HTTP para probar la selección, la recuperación de un eje inválido, el teclado, las referencias de planos, su uso en croquis y el historial en tres tamaños móviles.
+## Compilación y pruebas
+
+Desde la raíz, instala las dependencias y ejecuta `npm run cad:build`. Vite prioriza el motor generado en `cad/engine/pkg`. Si falta, la distribución móvil usa el worker y los seis fragmentos gzip de SolidCraft 0.58.2 incluidos en el archivo. Verifica los fragmentos antes de copiarlos. El APK no depende de GitHub ni de un servidor externo para abrir la pieza.
+
+Con JDK 21, Android SDK 36 y Build Tools 35, usa `npm run cad:apk` para depuración. Para distribución ejecuta `node scripts/cad-android.mjs release` y firma el APK resultante con `apksigner` fuera del repositorio. No publiques el almacén de claves.
+
+Sirve `dist/cad/` por HTTP y ejecuta `node cad/tests/rotor.mjs URL/` para verificar la rueda, el signo del ángulo, el volumen a cada lado del croquis y la persistencia. El [archivo de interfaces](designs/mobile-archive-01/comparar.html) conserva el primer ciclo y su comparador independiente.
 
 ## Mediciones (8 dic 2026, SolidCraft v0.58.2)
 
@@ -37,18 +39,6 @@ Ejecuta `node cad/designs/mobile/operations.test.mjs URL_DE_LA_CARPETA/` con la 
 Son medidas en un Mac M-series. En un teléfono de gama media cuenta con 3 a 5 veces más tiempo, y aún falta medir la memoria en un dispositivo real.
 
 **Tamaño.** Agrupado por crate: el kernel solidcore ocupa ~33 MB, el motor ~16 MB y el código genérico (alloc/core/serde) ~34 MB. Se cuelan los códecs Rhino, IGES, FreeCAD y USD (~5 MB) porque el workspace de SolidCraft activa esas features de `cadmpeg-registry` a nivel global. Con flags solo se recortaría eso, y exigiría cambiar SolidCraft. La palanca real sería proponer upstream una feature «núcleo sin interfaz» que deje fuera dibujo técnico, render, movimiento, chapa, etc. `wasm-opt -Oz` quita un 12 % sin comprimir pero añade un 7 % comprimido (medido en el spike).
-
-## Interfaz: Glyph
-
-Viene del prototipo `designs/glyph/` (la dirección elegida tras descartar los cinco primeros diseños, que siguen en `designs/index.html` con su comparativa en `designs/INFORME.md`). Ideas que la definen:
-
-- **Iconos que dibujan su resultado** (`src/ui/icons.js`): azul lo que crea la herramienta, gris el cuerpo existente, rojo las restricciones.
-- **Dock al alcance del pulgar** solo con lo que funciona; el botón de rejilla lista todas las herramientas, también las que llegan después (mantener pulsado explica cada una).
-- **Barras contextuales**: tocar una cara ofrece croquis aquí, empujar o tirar, agujero, vaciado y medir; tocar una arista, redondeo y chaflán; en el croquis, las restricciones que encajan con lo seleccionado.
-- **Valores sobre la pieza**: cada operación se previsualiza en vivo (checkpoint del motor, se vuelve a ejecutar con cada cambio; Aplicar deja un solo paso de deshacer). La etiqueta se arrastra para ajustar o se toca para abrir el teclado de expresiones con chips de parámetros; la extrusión tiene una flecha que se arrastra.
-- **Croquis 2D** dibujado desde `sketch.inspect` y `sketch.glyphs`: cotas editables (las que usan un parámetro lo muestran), glifos de restricción, aristas proyectadas en gris y el contador «N libres» / «Definido». Al terminar un croquis nuevo se abre Extruir con sus perfiles.
-
-`src/main.js` solo dibuja y convierte toques en comandos; todo pasa por `CadClient`. `src/ui/expr.js` es solo la vista previa del teclado: la expresión final la evalúa el motor.
 
 ## Decisión: motor canónico, no el paquete web
 
@@ -118,9 +108,3 @@ El motor elige caras y aristas con un punto 3D del mundo, que ajusta a la cara o
 ## Aplicar y cancelar
 
 Cada operación toma `edit.checkpoint` antes. **Cancel** hace `edit.restore_checkpoint` y **Done** lo descarta con `forget`. El panel «ajustar» es genérico: lee las entradas de la operación con `timeline.inspect` y las cambia con `parameters.change`. Sirve para cualquier operación y para editar el historial.
-
-### Compás, Rotor y comparación por función
-
-En las versiones 6 y 7, gira la corona superior izquierda y suelta. El sector más cercano al marco (45° hacia abajo y a la derecha) queda seleccionado. También se puede tocar un sector o enfocar la rueda y usar flechas. En croquis, Cota y Recortar ocupan el centro. Para recuperar el método de dibujo gira o toca la corona. Círculo admite centro y radio, extremos del diámetro y tres puntos.
-
-`designs/mobile/comparar.html` muestra capturas de las siete versiones en nueve situaciones. Cada pantalla enlaza con su demo. Para regenerar las imágenes, sirve la carpeta estática y ejecuta `node cad/designs/mobile/screens.mjs URL_DE_LA_CARPETA/`. Este recorrido también verifica el ajuste angular y el círculo por tres puntos.

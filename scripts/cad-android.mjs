@@ -2,8 +2,8 @@
 // Builds the CAD app and copies it into its Android shell (cad/android), then optionally the APK.
 //   node scripts/cad-android.mjs          web build + cap sync
 //   node scripts/cad-android.mjs apk      ... + debug APK (cad/android/app/build/outputs/apk/debug)
-//   node scripts/cad-android.mjs release  ... + release APK (signed when cad/android/keystore.properties exists)
-// The engine (cad/engine/pkg) must be built first: npm run cad:engine.
+//   node scripts/cad-android.mjs release  ... + unsigned release APK for external signing
+// Vite uses the verified mobile bundle when cad/engine/pkg is absent.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -15,11 +15,6 @@ const androidDir = `${cadDir}/android`;
 const mode = process.argv[2] ?? 'sync';
 
 const run = (cmd, args, cwd, env = process.env) => execFileSync(cmd, args, { cwd, stdio: 'inherit', env });
-
-if (!existsSync(`${cadDir}/engine/pkg/flashcraft_cad_engine_bg.wasm`)) {
-  console.error('Missing engine build: run npm run cad:engine first.');
-  process.exit(1);
-}
 
 run('npm', ['run', 'cad:build'], repo);
 run('npx', ['cap', 'sync', 'android'], cadDir);

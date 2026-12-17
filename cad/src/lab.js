@@ -1,7 +1,8 @@
 import { radial } from './radial.js';
 // Seven interaction models for the same editor. All tools use the regular data-act handlers.
 export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,toolInfo,catalogue,setSkTool,runTool,applyDisplay,clearPick,guard,sketchSessions}) {
-  const page = new URLSearchParams(location.search).get('ui');
+  const archive = import.meta.env.MODE === 'lab';
+  const page = archive ? new URLSearchParams(location.search).get('ui') : '7c';
   const variant = /^7[abc]$/.test(page) ? page[1] : null;
   const ui = variant ? 7 : Number(page) || 1;
   if (variant) app.dataset.variant = variant;
@@ -102,11 +103,11 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
       $('sheet').innerHTML=`<div class="sh"><b>Proyecto</b>${btn('sheet-close','','Cerrar',glyph('x'))}</div><div class="project-list">${project()}${btn('display','','Vista',glyph('layers'))}</div>`;
     }
     if(S.sheet==='export') {
-      if(ui===7) $('sheet').insertAdjacentHTML('beforeend',
+      if(archive && ui===7) $('sheet').insertAdjacentHTML('beforeend',
         '<div class="rotor-links">'+['7a','7b','7c'].map((v,i)=>
           `<a target="_top" href="../${v}.html" aria-current="${page===v?'page':'false'}">${v} · ${['Panel','Pasos','Barra'][i]}</a>`).join('')+'</div>');
       $('sheet').insertAdjacentHTML('beforeend',btn('lab-ring','','Ejemplo de revolución',icon('revolve'))+
-        '<a class="lab-compare" target="_top" href="../comparar.html">Comparar las siete interfaces →</a>');
+        (archive ? '<a class="lab-compare" target="_top" href="../comparar.html">Comparar las siete interfaces →</a>' : ''));
     }
     if(dial)dial();
     if(!dock || dock.classList.contains('chosen'))return;

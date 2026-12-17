@@ -1,6 +1,6 @@
 // Keep the comparison page isolated from the saved 7c preference.
 export function wheelController({app,root,S,choose,angle,draw,turn}) {
-  const demo=new URLSearchParams(location.search).has('wheels');
+  const demo=import.meta.env.MODE==='lab' && new URLSearchParams(location.search).has('wheels');
   const preference='flashcraft.7c.wheel';
   const handle = document.createElement('button');
   const pin = document.createElement('button');

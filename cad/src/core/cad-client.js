@@ -1,3 +1,4 @@
+import workerUrl from '#cad-worker';
 // Promise API over the engine worker. UI code talks only to this class, never to the engine, so
 // any of the candidate interface designs can sit on top of the same core.
 //
@@ -15,7 +16,7 @@ export class CadClient extends EventTarget {
 
   constructor() {
     super();
-    this.#worker = new Worker(new URL('./engine.worker.js', import.meta.url), { type: 'module' });
+    this.#worker = new Worker(workerUrl, { type: 'module' });
     this.ready = new Promise((resolve, reject) => {
       this.#worker.addEventListener('message', ({ data }) => {
         if (data.type === 'ready') { this.dispatchEvent(new CustomEvent('ready', { detail: data })); resolve(data); return; }

@@ -27,7 +27,7 @@ const plate = (w, l = 60, t = 8, r = 8, d = 22) => w * l * t - 4 * (r * r - Math
 // The example part from the File sheet.
 await page.getByRole('button', { name: 'Archivo y exportar' }).click();
 await page.getByRole('button', { name: 'Pieza de ejemplo' }).click();
-await page.waitForFunction(() => window.__cad.cad.timeline.length === 4);
+await page.waitForFunction(() => window.__cad.cad.timeline.length === 5);
 await idle();
 const v80 = await volume();
 assert.ok(Math.abs(v80 - plate(80)) < 1, `example volume ${v80}`);
@@ -36,7 +36,7 @@ assert.ok(Math.abs(v80 - plate(80)) < 1, `example volume ${v80}`);
 await page.getByRole('button', { name: 'Parámetros' }).click();
 await page.getByRole('button', { name: 'Editar W' }).click();
 for (const key of ['1', '0', '0']) await page.locator(`[data-act="kp"][data-id="${key}"]`).click();
-await page.getByRole('button', { name: 'Aplicar' }).click();
+await page.locator('[data-act=kp-apply]').click();
 await idle();
 const v100 = await volume();
 assert.ok(Math.abs(v100 - plate(100)) < 1, `W=100 volume ${v100}`);
@@ -50,7 +50,7 @@ assert.equal(await page.evaluate(() => window.__cad.S.tool?.kind), 'fillet');
 await page.getByRole('button', { name: 'Aplicar' }).click();
 await idle();
 assert.ok(await volume() < v100, 'the fillet removed material');
-assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 5);
+assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 6);
 
 // History: suppress the hole from the browser, then bring it back; undo and redo the fillet.
 await page.getByRole('button', { name: 'Navegador del modelo' }).click();
@@ -63,7 +63,7 @@ await page.getByRole('button', { name: 'Cerrar navegador' }).click();
 await page.getByRole('button', { name: 'Deshacer' }).first().click(); await idle();
 await page.getByRole('button', { name: 'Rehacer' }).click(); await idle();
 
-// Sketch a circle on the top face; finishing opens Extrude; cut through.
+// Sketch a circle on the top face; select its profile in Extrude and cut through.
 const before = await volume();
 await tapWorld([30, -15, 8]);
 await page.getByRole('button', { name: 'Croquis aquí' }).click();
@@ -74,8 +74,13 @@ await tapSketch(30, -15);
 await tapSketch(35, -15);
 await page.getByRole('button', { name: 'Terminar croquis' }).click();
 await idle();
-assert.equal(await page.evaluate(() => window.__cad.S.tool?.kind), 'extrude');
-await page.getByRole('button', { name: 'Cortar' }).click();
+await page.locator('#tools [data-id=extrude]').click();
+await page.waitForFunction(()=>window.__cad.S.tool?.selection);
+await tapWorld([30,-15,8]);
+await page.locator('[data-act=op-direction][data-id=negative]').click();
+await idle();
+await page.locator('[data-act=op-focus][data-id=result]').click();
+await page.locator('[data-act=op-result][data-id=cut]').click();
 await idle();
 await page.getByRole('button', { name: 'Aplicar' }).click();
 await idle();
@@ -97,14 +102,15 @@ await page.screenshot({ path: new URL('./phone.png', import.meta.url).pathname }
 // Reopening a saved design discards a preview. Parameter creation follows the preview's commit.
 await page.getByRole('button', { name: 'Archivo y exportar' }).click();
 await page.getByRole('button', { name: 'Pieza de ejemplo' }).click();
-await page.waitForFunction(() => window.__cad.cad.timeline.length === 4 && window.__cad.S.saved);
+await page.waitForFunction(() => window.__cad.cad.timeline.length === 5 && window.__cad.S.saved);
 const previewWithParameter = async () => {
   await tapWorld([0, -30, 0]);
   await page.getByRole('button', { name: 'Redondeo' }).first().click();
   await page.waitForFunction(() => window.__cad.S.tool?.ran);
   await page.locator('[data-tag="radius"]').click();
   await page.locator('[data-act="kp"][data-id="2"]').click();
-  await page.getByRole('button', { name: 'Guardar como parámetro' }).click();
+  await page.locator('[data-act=kp][data-id=fx]').click();
+  await page.locator('[data-act=kp-param]').click();
   await page.waitForFunction(() => window.__cad.S.tool?.ran && window.__cad.cad.parameters.some(p => p.name === 'P6'));
 };
 const reload = async () => {
@@ -115,19 +121,19 @@ await previewWithParameter();
 // The old save timer could overwrite the committed design 1.2 seconds after the preview.
 await page.waitForTimeout(1400);
 await reload();
-assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 4);
+assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 5);
 assert.equal(await page.evaluate(() => window.__cad.cad.parameters.some(p => p.name === 'P6')), false);
 
 await previewWithParameter();
 await page.getByRole('button', { name: 'Aplicar' }).click();
 await page.waitForFunction(() => !window.__cad.S.tool && window.__cad.S.saved);
 await page.locator('#rowbar').getByRole('button', { name: 'Deshacer' }).click();
-await page.waitForFunction(() => window.__cad.cad.timeline.length === 4 && window.__cad.S.saved);
+await page.waitForFunction(() => window.__cad.cad.timeline.length === 5 && window.__cad.S.saved);
 assert.equal(await page.evaluate(() => window.__cad.cad.parameters.some(p => p.name === 'P6')), false);
 await page.getByRole('button', { name: 'Rehacer' }).click();
-await page.waitForFunction(() => window.__cad.cad.timeline.length === 5 && window.__cad.S.saved);
+await page.waitForFunction(() => window.__cad.cad.timeline.length === 6 && window.__cad.S.saved);
 await reload();
-assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 5);
+assert.equal(await page.evaluate(() => window.__cad.cad.timeline.length), 6);
 assert.equal(await page.evaluate(() => window.__cad.cad.parameters.some(p => p.name === 'P6')), true);
 
 // History can close and reopen the sketch editor, including its camera mode.

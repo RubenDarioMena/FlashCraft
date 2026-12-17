@@ -10,6 +10,7 @@ import { autosave, shareFile } from './core/files.js';
 import { icon, glyph } from './ui/icons.js';
 import { evalExpr, fmt } from './ui/expr.js';
 import './style.css';
+import './rotor.css';
 import { createPlanes } from './planes.js';
 import { createOperations, compactHead, compactPad, revolutionRange, angleError } from './operations.js';
 import { createLab } from './lab.js';
@@ -79,7 +80,7 @@ const S = {
 };
 const cad = new CadClient();
 const view = new Viewport($('#gl'));
-const lab = import.meta.env.MODE === 'lab' ? createLab({ S, cad, view, app, renderUI, icon, glyph, esc, featureLook, toolInfo, catalogue: { model: MODEL_TOOLS, sketch: SKETCH_TOOLS }, setSkTool, runTool, applyDisplay, clearPick, guard, sketchSessions: () => sketchSessions }) : null;
+const lab = createLab({ S, cad, view, app, renderUI, icon, glyph, esc, featureLook, toolInfo, catalogue: { model: MODEL_TOOLS, sketch: SKETCH_TOOLS }, setSkTool, runTool, applyDisplay, clearPick, guard, sketchSessions: () => sketchSessions });
 const operations = lab?.variant && createOperations({
   variant: lab.variant, S, cad, view, icon, glyph, esc, nfmt, guard, toast, sketchFrame, ringsFor, proj, segDist,
   startTool, runTool, renderUI, openKeypad, kpEval, toolSpecs, looseSketches: () => looseShown,
