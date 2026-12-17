@@ -245,7 +245,7 @@ export function createPlanes({S,cad,view,variant,esc,icon,glyph,nfmt,proj,toast,
       const tabs=tab('method','Tipo',shortTitle[d.mode]||m.title)+refs+(m.value?tab('value',labels[m.value],value):'');
       const methods=row(choices.slice(0,3).map(k=>btn('method',k,k==='midplane'?'Medio':modes[k].title,k===d.mode)).join('')+method,'wp-methods');
       const active=f==='method'?methods:f==='value'?presets():options(ref);
-      body=active+`<div class="op-tabs">${tabs}</div>`;
+      body=`<div class="op-tabs">${tabs}</div>`+active;
     }
     return `<section class="operation workplane" aria-label="Nuevo plano">${head}${body}</section>`;
   }

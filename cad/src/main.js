@@ -1,3 +1,4 @@
+import { profileRings } from './profile-rings.js';
 // FlashCraft CAD: touch editor with a contextual tool panel. Illustrated tools in a thumb-zone dock, contextual bars on what you
 // tap, values edited on the model (drag a tag, tap it for an expression keypad) and a 2D sketch
 // mode with live dimensions, constraint glyphs and a degrees-of-freedom count. Every edit goes
@@ -79,7 +80,7 @@ const cad = new CadClient();
 const view = new Viewport($('#gl'));
 const lab = import.meta.env.MODE === 'lab' ? createLab({ S, cad, view, app, renderUI, icon, glyph, esc, featureLook, toolInfo, catalogue: { model: MODEL_TOOLS, sketch: SKETCH_TOOLS }, setSkTool, runTool, applyDisplay, clearPick, guard, sketchSessions: () => sketchSessions }) : null;
 const operations = lab?.variant && createOperations({
-  variant: lab.variant, S, cad, view, icon, glyph, esc, nfmt, guard, toast, sketchFrame, loop, proj, segDist,
+  variant: lab.variant, S, cad, view, icon, glyph, esc, nfmt, guard, toast, sketchFrame, ringsFor, proj, segDist,
   startTool, runTool, renderUI, openKeypad, kpEval, toolSpecs, looseSketches: () => looseShown,
 });
 const planes = ['a','c'].includes(lab?.variant) && createPlanes({
@@ -190,7 +191,7 @@ view.addEventListener('render', () => { drawOverlay(); placeTags(); drawCube(); 
 new ResizeObserver(() => renderUI()).observe(app);
 // Reframe only when the controls move to another side of the canvas.
 matchMedia('(min-width: 620px) and (orientation: landscape)').addEventListener('change', () => {
-  if (S.ready) { view.resize(); view.fit(false); }
+  if (S.ready) { view.resize(); if (S.mode !== 'sketch') view.fit(false); }
 });
 
 // ================================================================ view cube
@@ -251,20 +252,7 @@ function sampleCurve(c) {
   return [];
 }
 const same2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4;
-function loop(ids, all = S.sk.data.curves) {
-  const curves = ids.map(id => all.find(c => c.id === id)).filter(Boolean).map(sampleCurve).filter(p => p.length);
-  if (!curves.length) return [];
-  const out = [...curves.shift()];
-  while (curves.length) {
-    const end = out.at(-1);
-    let i = curves.findIndex(p => same2(p[0], end)), rev = false;
-    if (i < 0) { i = curves.findIndex(p => same2(p.at(-1), end)); rev = true; }
-    if (i < 0) break;
-    const p = curves.splice(i, 1)[0];
-    out.push(...(rev ? p.reverse() : p).slice(1));
-  }
-  return out;
-}
+function ringsFor(data, profile) { return profileRings(data, profile, sampleCurve); }
 const pathOf = pts => 'M' + pts.map(([u, v]) => sp(u, v).map(x => x.toFixed(1)).join(' ')).join('L') + 'Z';
 
 const BSYM = {
@@ -305,8 +293,8 @@ function sketchOverlay() {
   }
   // profiles, curves, points
   for (const p of d.profiles ?? []) {
-    const outer = loop(p.curves); if (outer.length < 3) continue;
-    out += `<path d="${pathOf(outer)}${(p.holes ?? []).map(hl => { const l = loop(hl); return l.length > 2 ? pathOf(l) : ''; }).join('')}" fill="rgba(47,107,255,.10)" fill-rule="evenodd"/>`;
+    const rings = ringsFor(d, p); if (!rings.length) continue;
+    out += `<path d="${rings.map(pathOf).join('')}" fill="rgba(47,107,255,.10)" fill-rule="evenodd"/>`;
   }
   const sel = new Set(sk.sel);
   for (const c of d.curves) {
@@ -452,7 +440,8 @@ function sketchSpecs() {
 }
 function placeTags() {
   const layer = $('#tags'), seen = new Set();
-  const specs = !S.ready ? [] : S.mode === 'sketch' ? sketchSpecs() : toolSpecs();
+  const pickingProfile = S.tool?.selection?.focus === 'profile';
+  const specs = !S.ready || pickingProfile ? [] : S.mode === 'sketch' ? sketchSpecs() : toolSpecs();
   tagSpecs = new Map(specs.map(s => [s.id, s]));
   for (const s of specs) {
     seen.add(s.id);
@@ -473,7 +462,7 @@ function placeTags() {
     if (el._h !== html) { el.innerHTML = html; el._h = html; el.setAttribute('aria-label', `${s.label}: ${fmt(s.val)}. Arrastra para ajustar, toca para escribir`); }
   }
   for (const [id, el] of tagEls) if (!seen.has(id)) { el.remove(); tagEls.delete(id); }
-  if (S.ready && S.tool?.kind === 'extrude' && S.tool.anchor && S.mode === 'model') placeGizmo(); else $('#gizmo')?.remove();
+  if (!pickingProfile && S.ready && S.tool?.kind === 'extrude' && S.tool.anchor && S.mode === 'model') placeGizmo(); else $('#gizmo')?.remove();
   let mc = $('#mcard');
   if (S.mcard) {
     if (!mc) { mc = document.createElement('div'); mc.id = 'mcard'; mc.className = 'mcard'; layer.appendChild(mc); }
@@ -695,10 +684,17 @@ async function editFeature(name) {
 }
 function inputSpec(input) {
   const cur = () => cad.parameters.find(p => p.name === input.param);
-  return { id: 'in:' + input.param, label: INPUT_LABEL[input.label] ?? input.label, unit: /angle/i.test(input.label) ? '°' : 'mm', iconName: featureLook(S.tool?.type)[1], val: cur()?.value ?? Number(input.expression), min: 0, signed: /taper|angle|offset/i.test(input.label),
-    get: () => cur()?.expression ?? input.expression,
+  const degrees = input.unit === 'deg' || /angle/i.test(input.label);
+  const get = () => {
+    const expr = String(cur()?.expression ?? input.expression);
+    return degrees && !isParam(expr) ? expr.replace(/\s*(?:deg|°)\s*$/i, '').trim() : expr;
+  };
+  const val = kpEval(get()).v ?? cur()?.value;
+  return { id: 'in:' + input.param, label: INPUT_LABEL[input.label] ?? input.label, unit: degrees ? '°' : 'mm', iconName: featureLook(S.tool?.type)[1], val, min: 0, signed: /taper|angle|offset/i.test(input.label),
+    get,
     set: ex => guard(async () => {
-      await cad.run('parameters.change', { name: input.param, expression: ex });
+      const expression = degrees && !isParam(ex) ? kpEval(ex).v + ' deg' : ex;
+      await cad.run('parameters.change', { name: input.param, expression });
       const t = S.tool; if (t?.kind === 'edit') { const i = await cad.query('timeline.inspect', { feature: t.name }); t.err = i.error; t.inputs = i.inputs; }
       renderUI();
     }) };
@@ -1081,8 +1077,8 @@ async function showLooseSketches(force = false) {
       if (dep.deleted_with_it?.length || dep.would_fail?.length) continue;
       const { data, frame } = await sketchFrame(f.name);
       const curves = data.curves.filter(c => !c.link).map(c => ({ points: sampleCurve(c), construction: !!c.construction })).filter(c => c.points.length > 1);
-      const fills = (data.profiles ?? []).map(p => ({ outer: loop(p.curves, data.curves), holes: (p.holes ?? []).map(h => loop(h, data.curves)).filter(h => h.length > 2) }))
-        .filter(p => p.outer.length > 2);
+      const fills = (data.profiles ?? []).map(p => ringsFor(data, p)).filter(r => r.length)
+        .map(([outer, ...holes]) => ({ outer, holes }));
       if (curves.length) found.push({ name: f.name, frame, data, curves, fills });
     } catch (error) { console.warn('[cad] sketch preview', f.name, error); }
   }
@@ -1153,7 +1149,22 @@ function dockButton({act, ic, label, id = '', short = label, active = false}) {
 function renderBottom() {
   const sk = S.mode === 'sketch' ? S.sk : null, t = S.tool;
   const row = $('#rowbar'), dw = $('#dockwrap');
-  if (t && !sk) { row.innerHTML = ''; dw.innerHTML = toolBar(); return; }
+  if (t && !sk) {
+    row.innerHTML = '';
+    const offset = dw.querySelector('.op-tabs')?.scrollLeft;
+    dw.innerHTML = toolBar();
+    const tabs = dw.querySelector('.op-tabs');
+    if (tabs) {
+      tabs.scrollLeft = offset || 0;
+      for (const strip of [tabs, dw.querySelector('.op-row')]) {
+        const active = strip?.querySelector('[aria-pressed=true]');
+        if (!active) continue;
+        const a = active.getBoundingClientRect(), r = strip.getBoundingClientRect();
+        strip.scrollLeft += Math.min(0, a.left-r.left) + Math.max(0, a.right-r.right);
+      }
+    }
+    return;
+  }
   const undo = action('undo', 'undo', 'Deshacer', cad.canUndo ? '' : 'disabled');
   const redo = action('redo', 'redo', 'Rehacer', cad.canRedo ? '' : 'disabled');
   const filters = [['auto', 'Auto'], ['face', 'Caras'], ['edge', 'Aristas']].map(([v, label]) =>
@@ -1215,7 +1226,7 @@ function toolBar() {
   if (t.kind === 'plane') { title = 'Croquis'; hint = 'Toca una cara plana o elige un plano'; opts = ['XY', 'XZ', 'YZ'].map(k => `<button class="opt" style="width:auto;padding:0 10px;font-weight:700;font-size:13px;color:#8A5300" data-act="plane-pick" data-id="${k}">${k}</button>`).join(''); }
   if (t.kind === 'edit') {
     title = t.name; hint = 'Toca un valor para cambiarlo';
-    opts = t.inputs.map(inp => { const s = inputSpec(inp), ex = s.get(); return `<button class="opt" style="width:auto;padding:0 10px;font-weight:650;font-size:14px;font-variant-numeric:tabular-nums" data-act="edit-input" data-id="${esc(inp.param)}" aria-label="${esc(s.label)}"><span style="color:var(--muted);margin-right:4px">${esc(s.label)}</span>${isParam(ex) ? `<span class="pchip" style="height:22px;padding:0 6px;font-size:12px;margin-right:4px">${esc(ex)}</span>` : ''}${nfmt(s.val)}</button>`; }).join('');
+    opts = t.inputs.map(inp => { const s = inputSpec(inp), ex = s.get(); return `<button class="opt" style="width:auto;padding:0 10px;font-weight:650;font-size:14px;font-variant-numeric:tabular-nums" data-act="edit-input" data-id="${esc(inp.param)}" aria-label="${esc(s.label)}"><span style="color:var(--muted);margin-right:4px">${esc(s.label)}</span>${isParam(ex) ? `<span class="pchip" style="height:22px;padding:0 6px;font-size:12px;margin-right:4px">${esc(ex)}</span>` : ''}${Number.isFinite(s.val) ? nfmt(s.val) + (s.unit === '°' ? '°' : '') : esc(ex)}</button>`; }).join('');
   }
   if (t.warn) hint = `<span style="color:#B26B00">${esc(t.warn)}</span>`;
   if (t.err) hint = `<span style="color:var(--red)">⚠ ${esc(t.err)}</span>`;

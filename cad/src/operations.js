@@ -20,10 +20,10 @@ const sizeField = t => revolve(t) ? 'Ángulo' : 'Distancia';
 const sizeText = t => revolve(t) ? parseFloat(t.params.angle)+'°' : t.params.distance+' mm';
 
 export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt, guard, toast,
-  sketchFrame, loop, proj, segDist, startTool, runTool, renderUI, openKeypad, kpEval, toolSpecs, looseSketches }) {
+  sketchFrame, ringsFor, proj, segDist, startTool, runTool, renderUI, openKeypad, kpEval, toolSpecs, looseSketches }) {
   function geometry({data,frame}) {
     const profiles = (data.profiles ?? []).map(p => ({
-      ...p, rings: [p.curves, ...(p.holes ?? [])].map(ids => loop(ids,data.curves)).filter(r => r.length>2),
+      ...p, rings: ringsFor(data,p),
     }));
     const lines = data.curves.filter(c => c.type === 'line').sort((a,b) => !!a.link - !!b.link);
     const axes = lines.map((c,i) => ({ id:c.id, label:(c.construction?'Auxiliar ':'Línea ')+(i+1), ends:[c.start_at,c.end_at] }));
@@ -248,7 +248,7 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
         <div class="op-help">${status}${step===2?extra:''}</div>
         ${step===0?profiles:step===1?axes:preset+output}`;
     } else {
-      body=`${head}${contents[focus]||''}<div class="op-tabs">${tabs}</div>`;
+      body=`${head}<div class="op-tabs">${tabs}</div>${contents[focus]||''}`;
     }
     return `<section class="operation" aria-label="${name}">${body}</section>`;
   }

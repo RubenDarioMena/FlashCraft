@@ -30,6 +30,7 @@ try {
     await act('tool','revolve');
     await wait(()=>document.querySelector('[data-profile]'));
     assert.equal(await f.evaluate(()=>window.__cad.S.tool.ran),false);
+    if (ui==='7c') assert.ok(await f.locator('.operation .op-tabs + .op-row').isVisible());
     await shot('profile');
     await tap(0,10);
     await wait(()=>document.querySelector('[data-axis="l1"]'));
@@ -155,6 +156,56 @@ try {
       await act('plane-pick','Plano 1');
       await wait(()=>window.__cad.S.sk?.frame);
       assert.equal(await f.evaluate(()=>window.__cad.S.sk.frame.origin[2]),15);
+    }
+    if (ui==='7c') {
+      await page.reload();
+      const frame=page.frames().find(x=>x.parentFrame());
+      await frame.waitForFunction(()=>window.__cad?.S.ready,null,{timeout:90000});
+      await frame.evaluate(async()=>{
+        const {cad,editFeature}=window.__cad;
+        await cad.run('solid.revolve',{sketch:'Sketch2',profiles:[0],axis:'x',angle:'180 deg',operation:'new'});
+        await editFeature('Revolve1');
+      });
+      const edit=frame.locator('[data-act=edit-input]');
+      assert.match(await edit.innerText(),/180°/);
+      await edit.tap();
+      assert.equal(await frame.evaluate(()=>window.__cad.S.kp.expr),'180');
+      await frame.locator('[data-act=kp][data-id="5"]').tap();
+      await frame.locator('[data-act=kp][data-id="5"]').tap();
+      await frame.locator('[data-act=kp-apply]').tap();
+      await frame.waitForFunction(()=>document.querySelector('[data-act=edit-input]')?.innerText.includes('55°'));
+      await frame.locator('[data-act=tool-apply]').tap();
+      await frame.waitForFunction(()=>!window.__cad.S.tool);
+      assert.equal(await frame.evaluate(async()=>(await window.__cad.cad.query('timeline.inspect',{feature:'Revolve1'})).inputs[0].expression),'55 deg');
+      await frame.evaluate(async()=>{
+        const {cad,activateTool}=window.__cad;
+        await cad.run('sketch.create',{plane:{face:[30,0,8]}});
+        await cad.run('sketch.line',{points:[[-40,0],[40,0]]});
+        await cad.run('sketch.circle.center',{center:[0,0],diameter:'40'});
+        await cad.run('sketch.finish');
+        await activateTool('extrude');
+      });
+      await frame.locator('[data-op-sketch]').selectOption('Sketch3');
+      await frame.waitForFunction(()=>window.__cad.S.tool.selection.profiles.length===6);
+      const areas=await frame.evaluate(()=>window.__cad.S.tool.selection.profiles.map(p=>{
+        const ring=p.rings[0];
+        return ring.reduce((sum,[x,y],i)=>{
+          const [a,b]=ring.at(i-1);
+          return sum+(a*y-b*x)/2;
+        },0);
+      }));
+      assert.deepEqual(areas.map(Math.round),[1745,1745,438,438,190,190]);
+      const strip=frame.locator('.op-pick');
+      assert.ok(await strip.evaluate(el=>el.scrollWidth>el.clientWidth));
+      await shot('split');
+      for (const [x,y,index] of [[-25,-17,0],[25,17,1],[0,-15,2],[0,15,3],[0,6,4],[0,-6,5]]) {
+        const pt=await frame.evaluate(p=>window.__cad.view.project(p),[x,y,8]);
+        await page.touchscreen.tap(pt.x,pt.y);
+        await frame.waitForFunction(()=>window.__cad.S.tool?.ran&&!window.__cad.S.busy,null,{timeout:6000});
+        assert.equal(await frame.evaluate(()=>window.__cad.S.tool.params.profiles[0]),index);
+        await frame.locator('[data-act=op-focus][data-id=profile]').tap();
+        await frame.waitForFunction(()=>!document.querySelector('#gizmo,[data-tag=distance]'));
+      }
     }
     assert.deepEqual(errors,[]);
     await page.close();

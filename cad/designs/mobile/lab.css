@@ -190,6 +190,8 @@
 #app.radial #rowbar{margin-bottom:8px}
 #app.radial[data-ui="7"]{--rim:#192d3a;--hub:#10202a;--split:#385563;--dialInk:#dcf5f8;--bg:#10212e;--navy:#133244;--blue:#006b68;--signal:#ff851a;--dialSize:clamp(250px,75vw,316px)}
 #app[data-ui="7"][data-mode=sketch]{--bg:#e2eef1}
+/* These sketch shortcuts are also in the scrollable Dibujar and Editar groups. */
+#app[data-variant=c][data-mode=sketch] #palette{display:none}
 [data-ui="7"] #dial .slice .gi,[data-ui="7"] #dial .hub .gi{filter:brightness(1.6) saturate(.75)}
 [data-ui="7"] #dial .slice text{font-family:ui-monospace,monospace;font-size:10px}
 [data-ui="7"] #dial .hub{box-shadow:inset 0 0 0 4px #2a4858,inset 0 0 0 6px #1b3440}
@@ -332,11 +334,13 @@
 [data-variant=c] .op-note.warning{color:#ffb783}
 [data-variant=c] .op-help{padding-inline:5px}
 [data-variant=c] .op-title{padding-left:5px;font-size:16px}
-[data-variant=c] .op-tabs{gap:4px}
-[data-variant=c] .op-tabs button{flex:1;flex-direction:column;gap:3px;height:54px}
+[data-variant=c] .op-tabs{gap:4px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+[data-variant=c] :is(.op-tabs,.op-row){overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;scroll-snap-type:x proximity;scrollbar-width:none}
+[data-variant=c] :is(.op-tabs,.op-row)>*{scroll-snap-align:start}
+[data-variant=c] .op-row button{flex-shrink:0;min-width:fit-content;padding-inline:6px}
+[data-variant=c] .op-tabs button{flex:1 0 66px;flex-direction:column;gap:3px;height:54px}
 [data-variant=c] .op-tabs button[aria-pressed=true] small{color:#16494f}
 [data-variant=c] .op-tabs strong{font-size:12px;max-width:100%;padding-inline:3px}
-[data-variant=c] :is(.op-pick,.op-presets,.op-results){padding-bottom:6px;border-bottom:1px solid #375162}
 [data-variant=c] .op-pick button[aria-pressed=true]{box-shadow:none}
 [data-variant=c] .op-sketch select{color-scheme:dark}
 [data-variant] .toolbar .ti{min-width:0}
@@ -422,7 +426,6 @@
 [data-variant=c] .op-quick [data-act=op-edit]{flex:2}
 [data-variant=c] .op-quick [data-act=op-sym][aria-pressed=true]{box-shadow:none}
 [data-variant=c] .op-quick [data-act=op-preset][aria-pressed=true]{box-shadow:none}
-[data-variant=c] .op-quick{padding-bottom:6px;border-bottom:1px solid var(--line)}
 #app[data-variant=a] .op-quick .choice{min-width:109px}
 @media(max-width:349px){
   .op-quick [data-act=op-sym] .gl,.op-quick [data-act=turn-profile] .gi{display:none}
@@ -461,7 +464,6 @@
   .wp-controls .wp-select select{font-size:12px}
 }
 [data-variant=c] .wp-options button[aria-pressed=true],[data-variant=c] .wp-methods button[aria-pressed=true]{box-shadow:none}
-[data-variant=c] .wp-methods,[data-variant=c] .wp-steps,[data-variant=c] .wp-options{border-bottom:1px solid var(--line);padding-bottom:6px}
 .workplane .op-tabs strong{font-size:12px}
 #app[data-ui="7"] .model .guide:has(.datum-ready) :is(.dial-caption,#status){display:none}
 .datum-ready{display:flex;flex:1;min-width:0;align-items:center;gap:2px}
