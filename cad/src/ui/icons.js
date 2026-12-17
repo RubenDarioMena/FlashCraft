@@ -275,6 +275,7 @@ I.plane = () => {
   const P = fit(18, 18, 6, 1, 0, 4);
   return poly(rectProf(0, 0, 18, 18).map(p => P(p[0], p[1], 0)), 'rgba(255,170,40,.30)', COL.orange, 1) + arrow(P(9, 9, 0), P(9, 9, 12), COL.blue, 1.6) + dotf(...P(9, 9, 0), 1.6, COL.blue);
 };
+I.workplane = I.plane;
 I.appearance = () => `<circle cx="16" cy="16" r="11" fill="${PAL.blue.r}"/><circle cx="16" cy="16" r="11" fill="none" stroke="${PAL.blue.e}" stroke-width=".8"/>`
   + `<ellipse cx="13" cy="12.5" rx="6.5" ry="5.2" fill="${PAL.blue.l}"/><ellipse cx="11.6" cy="10.8" rx="3" ry="2.2" fill="#DCEAFF"/>`;
 I.delete = () => `<rect x="5" y="5" width="22" height="22" rx="3" fill="#FFF0F0" stroke="${COL.red}" stroke-width="1.6"/>` + line([10, 10], [22, 22], COL.red, 2.2) + line([22, 10], [10, 22], COL.red, 2.2);

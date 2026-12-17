@@ -18,7 +18,11 @@ Las tres variantes de `designs/mobile/` tienen guardados independientes. 7a reú
 
 En **Revolución**, toca el semicírculo de la pieza inicial y después su diámetro. También puedes cambiar de croquis, elegir un perfil por su área y usar una recta, un eje local o una arista de la pieza. El ángulo abre el teclado compacto. En **Extruir**, elige el perfil, el sentido y la distancia. **Cancelar** restaura el modelo y **Aplicar** confirma una sola operación.
 
-Ejecuta `node cad/designs/mobile/operations.test.mjs URL_DE_LA_CARPETA/` con la carpeta servida por HTTP para probar la selección, la recuperación de un eje inválido, el teclado y el historial en tres tamaños móviles.
+En 7a y 7c, **Crear → Plano** y **Croquis → Nuevo plano** abren el editor de dos filas. En 7a se ven las referencias juntas y el dial ajusta el valor cuando hay una cota. En 7c, elige una pestaña para ver sus opciones y usa el dial o **Tipo → Más** para cambiar de método. Puedes construir por desfase, ángulo, plano medio, tres puntos, tangencia, dos aristas, paralela por punto, perpendicular, eje y punto, normal en punto o posición en una trayectoria.
+
+Toca la pieza para reemplazar la referencia activa. Los puntos se ajustan a vértices cercanos cuando el modelo los proporciona. Los demás quedan fijos en el espacio. El contorno dorado muestra el plano y la flecha marca su normal. Gira la pieza para revisar el cruce. La X descarta la vista previa y la palomita confirma el plano en el historial. Toca **Croquis en Plano 1** para usarlo de inmediato o elígelo más tarde desde **Croquis**.
+
+Ejecuta `node cad/designs/mobile/operations.test.mjs URL_DE_LA_CARPETA/` con la carpeta servida por HTTP para probar la selección, la recuperación de un eje inválido, el teclado, las referencias de planos, su uso en croquis y el historial en tres tamaños móviles.
 
 ## Mediciones (8 dic 2026, SolidCraft v0.58.2)
 

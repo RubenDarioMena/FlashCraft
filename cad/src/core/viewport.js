@@ -80,6 +80,7 @@ export class Viewport extends EventTarget {
     const box = new THREE.Box3();
     for (const object of this.bodies.children) box.expandByObject(object);
     for (const object of this.wireLayer.children) box.expandByObject(object);
+    if (this.datum) box.expandByObject(this.datum);
     return box;
   }
 
@@ -215,8 +216,8 @@ export class Viewport extends EventTarget {
       } else if (pick.kind === 'edge') {
         const segments = pick.segments ?? edgeChain(object, nearestSegment(object, pick.point)).segments;
         const positions = object.userData.edges.attributes.position.array;
-        const pts = [];
-        for (const s of segments) pts.push(...positions.slice(s * 6, s * 6 + 6));
+        const pts = pick.endpoints ?? [];
+        if (!pick.endpoints) for (const s of segments) pts.push(...positions.slice(s * 6, s * 6 + 6));
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
         const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: COLORS.edgeSel, depthTest: false }));
@@ -232,6 +233,54 @@ export class Viewport extends EventTarget {
   }
 
   // ---------- sketch overlay ----------
+
+  // Exact frame supplied by the CAD engine. Depth testing lets the workpiece occlude
+  // the plane, while the dashed perimeter keeps its hidden side legible.
+  showDatum(frame) {
+    if (this.datumFrame === frame) return;
+    this.datumFrame = frame;
+    if (this.datum) {
+      this.scene.remove(this.datum);
+      this.datum.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+      this.datum = null;
+    }
+    this.requestRender();
+    if (!frame) return;
+    const group = this.datum = new THREE.Group();
+    this.scene.add(group);
+    const matrix = planeFrame(frame);
+    const box = this.bounds();
+    const center = box.getCenter(new THREE.Vector3()).applyMatrix4(matrix.clone().invert());
+    const size = box.getSize(new THREE.Vector3());
+    const span = Math.max(size.x,size.y,size.z) || 58;
+    const width = span * 1.18, height = span * .94;
+    // Center the patch over the model even when the face's origin is far from the pick.
+    matrix.multiply(new THREE.Matrix4().makeTranslation(center.x, center.y, 0));
+    group.matrixAutoUpdate = false;
+    group.matrix.copy(matrix);
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(width,height),
+      new THREE.MeshBasicMaterial({color:0xffba38, transparent:true, opacity:.20, side:THREE.DoubleSide,
+        depthWrite:false, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}));
+    group.add(surface);
+    const x=width/2, y=height/2;
+    const lines = (points,material) => {
+      const geometry=new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      const line=new THREE.LineSegments(geometry,material);
+      line.renderOrder=4;
+      group.add(line);
+      return line;
+    };
+    const border=[-x,-y,0,x,-y,0, x,-y,0,x,y,0, x,y,0,-x,y,0, -x,y,0,-x,-y,0];
+    lines(border,new THREE.LineDashedMaterial({color:0xffbe4d,depthTest:false,transparent:true,
+      depthWrite:false,opacity:.7,dashSize:span*.04,gapSize:span*.035})).computeLineDistances();
+    lines(border,new THREE.LineBasicMaterial({color:0xffcd60,transparent:true,depthWrite:false}));
+    const grid=[];
+    for(let i=-3;i<=3;i++) grid.push(-x,i*y/4,0,x,i*y/4,0,i*x/4,-y,0,i*x/4,y,0);
+    lines(grid,new THREE.LineBasicMaterial({color:0xffda86,transparent:true,opacity:.27,depthWrite:false}));
+    this.datumCenter = new THREE.Vector3().applyMatrix4(matrix).toArray();
+    this.datumSpan = span;
+  }
 
   /** Show a sketch plane (origin, normal, xDir) with a grid, and 2D polylines in it. */
   showSketch(plane, polylines = []) {

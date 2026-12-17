@@ -31,7 +31,7 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
   // Rotor: the dock shows one section at a time, chosen from a dropdown, in a sliding strip.
   const section={model:catalogue.model[0][0],sketch:catalogue.sketch[0][0]}, scroll={};
   let lastTool=null;
-  const looks={component:'newBody',joint:'rotate',rigid:'join',contact:'intersect'};
+  const looks={workplane:'plane',component:'newBody',joint:'rotate',rigid:'join',contact:'intersect'};
   const slot=id=>{
     const [,name,,,works]=toolInfo(id);
     const on=S.sk?.tool===id, ready=!S.sk && S.pending && (id==='extrude'||id==='revolve');
@@ -50,6 +50,12 @@ export function createLab({S,cad,view,app,renderUI,icon,glyph,esc,featureLook,to
     const options=groups.map(([name])=>`<option value="${esc(name)}" ${name===current?'selected':''}>${esc(name)}</option>`).join('');
     $('status').insertAdjacentHTML('afterend',`<label class="section"><select data-lab="section" aria-label="Sección de herramientas">${options}</select>${glyph('chevD')}</label>`);
     bar.innerHTML=`<div class="rack"><div class="slider" data-key="${key}:${esc(current)}">${items.map(t=>slot(t[0])).join('')}</div>${more()}</div>`;
+    if (S.lastPlane) {
+      const name=esc(S.lastPlane.name);
+      $('status').insertAdjacentHTML('beforebegin',`<div class="datum-ready">
+        <button data-act="plane-pick" data-id="${name}">${icon('sketch')}Croquis en ${name}</button>
+        <button data-act="hide-datum" aria-label="Ocultar plano">${glyph('x')}</button></div>`);
+    }
     const slider=bar.querySelector('.slider'), memo=slider.dataset.key;
     const edges=()=>{
       slider.classList.toggle('from-start',slider.scrollLeft>2);

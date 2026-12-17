@@ -96,6 +96,66 @@ try {
     assert.equal(await f.evaluate(()=>window.__cad.S.tool.params.diameter),'6');
     await act('tool-cancel');
     await idle();
+    if (ui!=='7b') {
+      const frame=async()=>{
+        await wait(()=>!window.__cad.S.busy && window.__cad.S.tool?.datum?.frame);
+        return f.evaluate(()=>window.__cad.S.tool.datum.frame);
+      };
+      const method=async name=>{
+        if (!await f.locator('[data-wp-method]').count()) await act('wp-focus','method');
+        await f.locator('[data-wp-method]').selectOption(name);
+        await f.waitForFunction(k=>window.__cad.S.tool.datum.mode===k && !window.__cad.S.busy,name);
+      };
+      const before=await f.evaluate(()=>window.__cad.cad.state.undo);
+      await act('tool','workplane');
+      assert.equal((await frame()).origin[2],15);
+      await shot('plane');
+      await tap(20,0);
+      assert.equal((await frame()).origin[2],23);
+      if (ui==='7c') await act('wp-focus','value');
+      await act('wp-edit');
+      for (const n of '12.5') await act('kp',n);
+      await act('kp-apply');
+      assert.equal((await frame()).origin[2],20.5);
+      await act('wp-flip');
+      assert.equal((await frame()).origin[2],-4.5);
+      await method('at_angle');
+      assert.ok(Math.abs((await frame()).normal[2]-Math.SQRT1_2)<1e-6);
+      await method('midplane');
+      await tap(-20,0);
+      await wait(()=>document.querySelector('.op-warning'));
+      assert.ok(await f.locator('[data-act=tool-apply]').isDisabled());
+      await act('wp-ref','XY');
+      assert.equal((await frame()).origin[2],4);
+      await shot('midplane');
+      await method('three_points');
+      await tap(20,0);
+      await tap(-20,0);
+      await tap(0,-20);
+      assert.equal((await frame()).origin[2],8);
+      await shot('points');
+      await method('two_edges');
+      await tap(0,-30);
+      await tap(40,0);
+      assert.equal((await frame()).origin[2],8);
+      await act('tool-cancel');
+      await idle();
+      assert.equal(await f.evaluate(()=>window.__cad.cad.state.undo),before);
+      await act('tool','workplane');
+      await frame();
+      await act('tool-apply');
+      await idle();
+      assert.equal(await f.evaluate(()=>window.__cad.cad.state.undo),before+1);
+      assert.equal(await f.evaluate(()=>window.__cad.cad.timeline.at(-1).type),'ConstructionPlane');
+      if (ui==='7c') {
+        await act('hide-datum');
+        await act('tool','sketch');
+        await wait(()=>document.querySelector('.sketch-base'));
+      }
+      await act('plane-pick','Plano 1');
+      await wait(()=>window.__cad.S.sk?.frame);
+      assert.equal(await f.evaluate(()=>window.__cad.S.sk.frame.origin[2]),15);
+    }
     assert.deepEqual(errors,[]);
     await page.close();
     console.log(ui, width, height, 'OK');

@@ -1,3 +1,4 @@
+import { planeDial } from './planes.js';
 // Angles are clockwise in screen coordinates. The reticle stays fixed at +45°.
 const modes = {
   circle: [['center','Centro','Centro y radio'],['diameter','Diámetro','Dos extremos del diámetro'],['three','3 puntos','Tres puntos de la circunferencia']],
@@ -55,6 +56,9 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
       if(type && !ids.includes(type))ids.push(type);
       return {kind:'draw',hub,key:type??'select',entries:ids.map(k=>[k,k==='select'?'Elegir':toolInfo(k)[1]]),pick:k=>{if(k!==sk.tool)setSkTool(k==='select'?null:k);}};
     }
+    if(t?.datum)return planeDial(t,app.dataset.variant,(act,key)=>{
+      app.dispatchEvent(new CustomEvent('plane-input',{detail:{act,key}}));
+    });
     if(t?.kind==='plane')return {kind:'plane',entries:['XY','XZ','YZ'].map(k=>[k,k]),key:'XY',pick:k=>fire('plane-pick',k)};
     if(t?.kind==='revolve'){
       const value=parseFloat(t.params.angle);
@@ -157,7 +161,7 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
     const sectors=Array.from({length:count},(_,i)=>{
       const [key,name]=c.entries[i%n];
       const pic=symbol(c.kind,key);
-      const image=pic||icon(c.kind==='draw'?key:c.kind==='extrude'&&key==='new'?'newBody':c.kind==='extrude'&&['join','cut'].includes(key)?key:({filter:'select',view:'appearance',plane:'plane'}[c.kind]||c.kind)).replace('<svg ', '<svg x="-14" y="-14" width="28" height="28" ');
+      const image=pic||icon(c.kind.startsWith('plane-')?'plane':c.kind==='draw'?key:c.kind==='extrude'&&key==='new'?'newBody':c.kind==='extrude'&&['join','cut'].includes(key)?key:({filter:'select',view:'appearance',plane:'plane'}[c.kind]||c.kind)).replace('<svg ', '<svg x="-14" y="-14" width="28" height="28" ');
       return `<g class="slice"><path d="${path}"/><g><g transform="translate(0 -7)">${image}</g><text y="19" text-anchor="middle">${esc(name==='Rectángulo'?'Rectáng.':name)}</text></g></g>`;
     }).join('');
     root.innerHTML=`<svg class="disc" viewBox="-140 -140 280 280"><g class="sectors">${sectors}</g><path class="target" d="${path}"/></svg><div class="hub">${center}</div>`;

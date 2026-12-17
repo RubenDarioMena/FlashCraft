@@ -1,3 +1,11 @@
+// The title and actions sit outside the two input rows. Keep touch targets ≥44px.
+export function compactHead(name, enabled, glyph, esc, error='', hint='') {
+  return `<header class="floating-head"><b>${esc(name)}</b>
+    <button class="float-x" data-act="tool-cancel" aria-label="Cancelar">${glyph('x')}</button>
+    <button class="float-ok" data-act="tool-apply" aria-label="Aplicar" ${enabled?'':'disabled'}>${glyph('check')}</button>
+    </header><span role="status" class="op-note ${error?'op-warning':'visually-hidden'}">${esc(error || hint)}</span>`;
+}
+
 // Rotor 7a–c share the same selection, preview and checkpoint. Only the controls differ.
 const world = (frame, [u,v]) => frame.origin.map((n,i) => n + frame.xDir[i]*u + frame.yDir[i]*v);
 const path = points => 'M' + points.map(p => p.map(n => n.toFixed(2)).join(',')).join('L');
@@ -152,7 +160,7 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
     const s=t.selection;
     switch (act) {
       case 'op-focus':
-        s.focus = variant==='c' && s.focus===id ? '' : id;
+        s.focus = s.focus!==id || variant==='b' ? id : variant==='c' ? '' : complete(t) ? 'size' : id;
         return renderUI();
       case 'op-sketch': return changeSketch(t,id);
       case 'op-profile': return chooseProfile(t,s.profiles.find(p=>p.index===Number(id)));
@@ -215,17 +223,21 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
       ['result','Resultado',results[p.operation],true],
     ];
     const canPick=(id)=>id!=='axis'||!!profile;
-    const contents={profile:profiles,axis:axes,direction:axes,size:preset,result:output};
+    const sizeOptions=row((rev?[90,180]:[5,10]).map(v=>btn('preset',v,v+(rev?'°':''),size===v+(rev?'°':' mm'))).join('')+input+extra,'op-quick');
+    const contents={profile:profiles,axis:axes,direction:axes,size:sizeOptions,result:output};
+    const head=compactHead(name,valid,glyph,esc,issue,hint);
     const tabs=fields.map(([id,label,value,done])=>btn('focus',id,
       `<small>${label}</small><strong>${esc(done?value:'Elegir')}</strong>`,focus===id,!canPick(id))).join('');
     let body;
     if (variant==='a') {
       const field=([id,label,value,done])=>btn('focus',id,
         `<span><small>${label}</small><strong>${esc(value)}</strong></span>${glyph(done?'check':'chevD')}`,focus===id,!canPick(id));
-      body=`<header>${title}${cancel}${apply}</header>${status}
-        <div class="op-pair">${field(fields[0])}${field(fields[1])}</div>
-        ${focus==='profile'?profiles:focus===fields[1][0]?axes:''}
-        <div class="op-measure"><small>${sizeField(t)}</small>${input}${extra}</div>${output}`;
+      const result=`<label class="choice"><select aria-label="Resultado" data-op-result>${Object.entries(results)
+        .filter(([id])=>t.hasBody||id==='new').map(([id,label])=>`<option value="${id}" ${p.operation===id?'selected':''}>${label}</option>`).join('')}
+        </select>${glyph('chevD')}</label>`;
+      const settings=row(input+extra+result,'op-quick');
+      body=`${head}<div class="op-pair">${field(fields[0])}${field(fields[1])}</div>
+        ${focus==='profile'?profiles:focus===fields[1][0]?axes:settings}`;
     } else if (variant==='b') {
       const steps=[['profile','Perfil'],[fields[1][0],second],['size','Ajustes']];
       const step=Math.max(0,steps.findIndex(([id])=>focus===id));
@@ -236,9 +248,7 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
         <div class="op-help">${status}${step===2?extra:''}</div>
         ${step===0?profiles:step===1?axes:preset+output}`;
     } else {
-      body=`<header>${title}${cancel}${apply}</header>
-        <div class="op-help">${status}${focus==='size'?extra:''}</div>
-        ${contents[focus]||''}<div class="op-tabs">${tabs}</div>`;
+      body=`${head}${contents[focus]||''}<div class="op-tabs">${tabs}</div>`;
     }
     return `<section class="operation" aria-label="${name}">${body}</section>`;
   }
@@ -249,6 +259,12 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
     const input = edge ? 'Arista' : key==='hole' ? 'Posición' : 'Cara';
     const count = (edge ? t.params?.edges : t.params?.faces)?.length ?? (waiting ? 0 : 1);
     const label = input+(count>1?'s':'')+(count?' · '+count:'');
+    if (variant!=='b') {
+      const head=compactHead(name,t.ran && !t.err,glyph,esc,t.err || t.warn);
+      const choose=`<div class="op-help"><strong>${label}</strong><span>${t.err||t.warn?'Revisa la selección':hint}</span></div>`;
+      return `<section class="operation op-solid" aria-label="${esc(name)}">${head}
+        ${opts?`<div class="opts">${opts}</div>`:choose}${field}</section>`;
+    }
     const title = `<b class="op-title">${icon(key)}${esc(name)}</b>`;
     const cancel = `<button class="op-cancel" data-act="tool-cancel" aria-label="Cancelar">${glyph('x')}</button>`;
     const apply = `<button class="op-apply" data-act="tool-apply" aria-label="Aplicar" ${!t.ran || t.err ? 'disabled':''}>${glyph('check')}<span>Aplicar</span></button>`;
@@ -271,7 +287,7 @@ export function compactPad({kp, r, lowOk, glyph, esc, nfmt, parameters}) {
   const labels={back:'Borrar',clear:'Borrar todo',sign:'Cambiar signo',fx:'Expresiones'};
   const key=k=>`<button data-act="kp" data-id="${esc(k)}" aria-label="${esc(labels[k]||k)}">${aliases[k]||esc(k)}</button>`;
   const extras=fx?`<div class="np-extra">${['+','-','*','/','(',')'].map(key).join('')}</div>
-    ${spec.max ? '' : `<div class="np-vars">${parameters.map(p=>key(p.name)).join('')}<button data-act="kp-param" ${valid?'':'disabled'}>+ Parámetro</button></div>`}`:'';
+    ${spec.max || spec.noParam ? '' : `<div class="np-vars">${parameters.map(p=>key(p.name)).join('')}<button data-act="kp-param" ${valid?'':'disabled'}>+ Parámetro</button></div>`}`:'';
   return `<div class="numpad"><div class="np-label"><b>${esc(spec.label)}</b><span class="${!valid?'bad':''}">${esc(message)}</span></div>
     <div class="np-screen"><output class="${kp.fresh?'fresh':''}">${esc(expr.replaceAll('*','×').replaceAll('/','÷'))||'0'}</output><span>${esc(spec.unit||'mm')}</span></div>
     ${extras}<div class="np-keys">${['7','8','9','back','4','5','6','fx','1','2','3','clear','.','0','sign','+'].map(key).join('')}</div>

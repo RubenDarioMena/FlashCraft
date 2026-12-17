@@ -391,3 +391,88 @@
 @media (min-width:620px) and (orientation:landscape){
   #app[data-variant] #bottom:has(.operation){max-height:calc(100% - 12px)}
 }
+
+/* Rotor A/C · two rows, with a clear strip above the box for the thumb controls. */
+#app:is([data-variant=a],[data-variant=c]) #bottom:has(.operation){
+  padding-top:48px;overflow:visible;max-height:none}
+#app:is([data-variant=a],[data-variant=c]) #dockwrap:has(.operation){
+  position:relative;padding-top:15px}
+.operation .floating-head{
+  position:absolute;inset:-36px 10px auto 13px;pointer-events:none;gap:9px}
+.floating-head b{margin:0 auto 9px 0;color:white;text-shadow:0 1px 5px #02131c,0 0 9px #02131c;
+  font-size:17px;letter-spacing:-.35px}
+.operation .floating-head button{pointer-events:auto;min-height:44px;width:44px;border-radius:50%;
+  color:#46eb9a;background:#112d31;border:1.5px solid #3dd991;box-shadow:0 3px 9px #05172240}
+.operation .floating-head .float-ok{background:#075f42;border-color:#52eea4;color:#85ffbb}
+.operation .floating-head .gl{width:25px;height:25px}
+.floating-head .gl path{stroke-width:2.5}
+.operation .floating-head button:disabled{opacity:1;background:#20383c;color:#639887;border-color:#456e65}
+.operation .visually-hidden{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.operation .op-warning{position:absolute;bottom:calc(100% + 43px);left:8px;right:8px;
+  color:#fff0d2;font-size:12px;font-weight:600;background:#532d20;padding:7px 10px;border-radius:10px;pointer-events:none}
+.operation .op-quick button{font-size:12px;padding-inline:4px}
+.operation .op-quick [data-act=op-edit]{flex:1.5;min-width:78px}
+.operation .op-quick :is([data-act=op-sym],[data-act=turn-profile]){flex:1.5;min-width:88px;gap:3px}
+.operation .op-quick .gi{width:18px;height:18px}
+.operation .choice{display:flex;align-items:center;position:relative;min-width:0;flex:1.6}
+.choice select{appearance:none;border:none;outline-offset:1px;min-height:44px;width:100%;padding:0 24px 0 10px;
+  font:650 12px system-ui;color:var(--ink);background:var(--tile);border-radius:10px}
+.choice .gl{pointer-events:none;position:absolute;right:5px}
+[data-variant=c] .choice select{color-scheme:dark}
+[data-variant=c] .op-quick [data-act=op-edit]{flex:2}
+[data-variant=c] .op-quick [data-act=op-sym][aria-pressed=true]{box-shadow:none}
+[data-variant=c] .op-quick [data-act=op-preset][aria-pressed=true]{box-shadow:none}
+[data-variant=c] .op-quick{padding-bottom:6px;border-bottom:1px solid var(--line)}
+#app[data-variant=a] .op-quick .choice{min-width:109px}
+@media(max-width:349px){
+  .op-quick [data-act=op-sym] .gl,.op-quick [data-act=turn-profile] .gi{display:none}
+  .operation .op-quick :is([data-act=op-sym],[data-act=turn-profile]){min-width:74px;font-size:11px}
+}
+
+/* Workplanes. The panels occupy the same two rows as the solid operations. */
+.workplane .wp-row{gap:5px}
+.wp-controls .wp-select{flex:2}
+.wp-row .wp-select{min-width:130px}
+.wp-row .wp-select select{color:var(--ink);background:var(--tile);font-size:13px}
+.wp-controls [data-act=wp-edit],.wp-steps [data-act=wp-edit]{flex:1.55;min-width:88px;padding:0 6px;font-size:14px}
+.wp-controls [data-act=wp-flip],.wp-steps [data-act=wp-flip],.wp-options [data-act=wp-clear]{flex:0 0 42px}
+.wp-inputs,.wp-refs,.wp-options{display:flex;align-items:center;min-width:0;gap:5px}
+.wp-refs{flex:none}
+.wp-refs button{flex-direction:column;gap:2px;padding:0 8px;min-width:67px;min-height:46px}
+.wp-refs button strong{font-size:13px;max-width:75px}
+.wp-refs button[aria-pressed=true] small{color:var(--sel)}
+.wp-options{flex:1}
+.wp-tip{padding:0 5px;font-size:12px;line-height:1.1;font-weight:600;color:var(--muted);text-align:center}
+.wp-options .wp-tip{flex:1 0 82px}
+.wp-row.wp-options button,.wp-row.wp-methods button{flex:1 0 auto;min-width:42px;padding:0 8px}
+.wp-row.wp-methods .choice{flex:1 0 65px;min-width:65px}
+.wp-row.wp-methods button{font-size:12px;padding:0 6px}
+.wp-row.wp-methods select{font-size:12px}
+.wp-steps button{flex:1}
+[data-variant=a] .wp-refs:has(> :nth-child(2)) + .wp-options:has([data-act=wp-ref]) .wp-tip,
+[data-variant=a] .wp-options:has(> [data-act=wp-ref]:nth-child(5)) .wp-tip{display:none}
+[data-variant=c] .wp-options:has(> [data-act=wp-ref]:nth-child(5)) .wp-tip{flex-basis:51px;font-size:11px;padding:0}
+[data-variant=a] .wp-options .wp-tip{flex-basis:58px;padding:0 2px;font-size:11px}
+[data-variant=a] .wp-refs:has(> :nth-child(3)) button{padding:0 3px;min-width:60px}
+@media(max-width:349px){
+  [data-variant=a] .wp-refs button{min-width:58px;padding:0 4px}
+  [data-variant=a] .wp-options button{min-width:39px;padding:0 5px}
+  [data-variant=a] .wp-refs:has(> :nth-child(3)) button{min-width:56px}
+  .wp-controls .wp-select select{font-size:12px}
+}
+[data-variant=c] .wp-options button[aria-pressed=true],[data-variant=c] .wp-methods button[aria-pressed=true]{box-shadow:none}
+[data-variant=c] .wp-methods,[data-variant=c] .wp-steps,[data-variant=c] .wp-options{border-bottom:1px solid var(--line);padding-bottom:6px}
+.workplane .op-tabs strong{font-size:12px}
+#app[data-ui="7"] .model .guide:has(.datum-ready) :is(.dial-caption,#status){display:none}
+.datum-ready{display:flex;flex:1;min-width:0;align-items:center;gap:2px}
+.datum-ready button{display:flex;gap:4px;align-items:center;height:36px;padding:0 4px;border-radius:8px;font-size:12px;font-weight:650;color:#ffda84}
+.datum-ready button:first-child{min-width:0}
+.datum-ready button:last-child{min-width:33px;color:#dceff2}
+.datum-ready .gi{width:22px;height:22px}
+#app[data-ui="7"]:is([data-variant=a],[data-variant=c]) #dial:has(.slice:nth-child(10)) .slice text{font-size:8px}
+
+#app[data-ui="7"] #dock.model #tools .rack .slider:has([data-id=workplane]) button{width:min(74px,calc((100% - 22px)/4))}
+#app[data-ui="7"] .slider.to-end:has([data-id=workplane]):not(.from-start){mask-image:linear-gradient(90deg,#000 calc(100% - 8px),transparent)}
+@media(max-width:374px){
+  #app[data-ui="7"] #tools .slider:has([data-id=workplane]) button span{font-size:10px;letter-spacing:-.25px}
+}

@@ -8,7 +8,8 @@ import { autosave, shareFile } from './core/files.js';
 import { icon, glyph } from './ui/icons.js';
 import { evalExpr, fmt } from './ui/expr.js';
 import './style.css';
-import { createOperations, compactPad } from './operations.js';
+import { createPlanes } from './planes.js';
+import { createOperations, compactHead, compactPad } from './operations.js';
 import { createLab } from './lab.js';
 
 const $ = s => document.querySelector(s);
@@ -63,11 +64,11 @@ const toolInfo = id => {
   for (const k in CONSTRAINTS) if (CONSTRAINTS[k][0] === id) return [id, CONSTRAINTS[k][1], '', '', 1];
   return [id, id, '', '', 1];
 };
-const FEATURE_ICON = [[/^sketch/, 'sketch', 'Croquis'], [/^extrude/, 'extrude', 'Extrusión'], [/^fillet/, 'fillet', 'Redondeo'], [/^chamfer/, 'chamfer', 'Chaflán'],
+const FEATURE_ICON = [[/^constructionplane/, 'plane', 'Plano'], [/^sketch/, 'sketch', 'Croquis'], [/^extrude/, 'extrude', 'Extrusión'], [/^fillet/, 'fillet', 'Redondeo'], [/^chamfer/, 'chamfer', 'Chaflán'],
   [/^hole/, 'hole', 'Agujero'], [/^shell/, 'shell', 'Vaciado'], [/^press|^offsetface/, 'extrude', 'Empujar'], [/^revolve/, 'revolve', 'Revolución'], [/^sweep/, 'sweep', 'Barrido'],
   [/^loft/, 'loft', 'Transición'], [/^mirror/, 'mirror', 'Simetría'], [/^pattern|^rectangular|^circular/, 'patternLinear', 'Patrón'], [/^combine/, 'union', 'Combinar'], [/^draft/, 'draft', 'Desmoldeo']];
 const featureLook = type => FEATURE_ICON.find(([re]) => re.test(String(type).toLowerCase())) ?? [null, 'plane', type];
-const INPUT_LABEL = { Distance: 'Distancia', Radius: 'Radio', Diameter: 'Diámetro', Depth: 'Profundidad', Thickness: 'Espesor', Angle: 'Ángulo', Taper: 'Inclinación' };
+const INPUT_LABEL = { Offset: 'Desfase', Distance: 'Distancia', Radius: 'Radio', Diameter: 'Diámetro', Depth: 'Profundidad', Thickness: 'Espesor', Angle: 'Ángulo', Taper: 'Inclinación' };
 
 // ================================================================ state
 const S = {
@@ -81,6 +82,11 @@ const operations = lab?.variant && createOperations({
   variant: lab.variant, S, cad, view, icon, glyph, esc, nfmt, guard, toast, sketchFrame, loop, proj, segDist,
   startTool, runTool, renderUI, openKeypad, kpEval, toolSpecs, looseSketches: () => looseShown,
 });
+const planes = ['a','c'].includes(lab?.variant) && createPlanes({
+  S, cad, view, variant:lab.variant, esc, icon, glyph, nfmt, proj, toast, renderUI,
+  startTool, runTool, openKeypad, kpEval, sketchFrame,
+});
+if (planes) MODEL_TOOLS[0][1].splice(1,0,['workplane','Plano','Crea un plano de construcción.','Elige un método y las referencias',1]);
 const params = () => cad.parameters.filter(p => !p.model);
 const paramValues = () => Object.fromEntries(cad.parameters.map(p => [p.name, p.value]));
 const isParam = ex => typeof ex === 'string' && params().some(p => p.name === ex.trim());
@@ -402,6 +408,7 @@ function drawOverlay() {
     o += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#2F6BFF" stroke-width="2.4" stroke-dasharray="5 4"/>`;
   }
   if (S.tool?.selection) o += operations.overlay(S.tool);
+  if (S.tool?.datum) o += planes.overlay(S.tool);
   svg.innerHTML = o;
 }
 
@@ -594,7 +601,7 @@ async function kpMakeParam() {
 async function startTool(kind, params, extra = {}) {
   if (S.tool && !(await cancelTool())) return;
   closeOverlays();
-  const cmd = { revolve: 'solid.revolve', extrude: 'solid.extrude', fillet: 'solid.fillet', chamfer: 'solid.chamfer', hole: 'solid.hole', shell: 'solid.shell', pushpull: 'solid.press_pull' }[kind];
+  const cmd = extra.cmd ?? { revolve: 'solid.revolve', extrude: 'solid.extrude', fillet: 'solid.fillet', chamfer: 'solid.chamfer', hole: 'solid.hole', shell: 'solid.shell', pushpull: 'solid.press_pull' }[kind];
   clearPick();
   if (!cmd) { S.tool = { kind, ...extra }; renderUI(); return; }
   const cp = await guard(() => cad.query('edit.checkpoint'));
@@ -624,7 +631,7 @@ function runTool() {
       if (t.ran) await cad.query('edit.restore_checkpoint', { checkpoint: t.cp, keep: true });
       const hadPreview = t.ran;
       t.ran = false;
-      if (t.selection && !operations.complete(t)) {
+      if ((t.selection && !operations.complete(t)) || (t.datum && !planes.ready(t))) {
         t.err = t.warn = null;
         if (hadPreview) await cad.refresh();
         renderUI();
@@ -634,6 +641,7 @@ function runTool() {
         ? (await cad.edit([...t.parameters.map(param => ['parameters.add', param]), [t.cmd, t.params]])).at(-1)
         : await cad.run(t.cmd, t.params);
       t.ran = true; t.err = null; t.warn = result?.warning ?? null; t.name = result?.name;
+      if (t.datum) await planes.resolve(t);
     } catch (error) {
       t.err = cleanError(error);
       if (t.selection && /axis/i.test(t.err)) t.selection.focus='axis';
@@ -647,16 +655,17 @@ async function applyTool() {
   const t = S.tool; if (!t) return;
   await runChain;
   if (S.tool !== t || t.closing) return;
-  if (t.cmd && (t.err || !t.ran)) return toast(t.err || 'Aún no hay nada que aplicar');
+  if (t.cmd && (t.err || !t.ran || (t.datum && !t.datum.frame))) return toast(t.err || 'Aún no hay nada que aplicar');
   t.closing = true;
   if (t.cp != null && !(await guard(() => cad.query('edit.restore_checkpoint', { checkpoint: t.cp, forget: true })))) {
     t.closing = false;
     return;
   }
   S.tool = null; clearPick();
+  if (t.datum) S.lastPlane={name:t.name, frame:t.datum.frame, revision:cad.state.revision};
   if (t.cp != null) saveCommittedDesign();
   renderUI();
-  if (t.name) toast(`${t.name} aplicado`, true);
+  if (t.name && !t.datum) toast(`${t.name} aplicado`, true);
 }
 async function cancelTool() {
   const t = S.tool; if (!t || t.closing) return false;
@@ -666,7 +675,7 @@ async function cancelTool() {
     t.closing = false;
     return false;
   }
-  if (t.selection) view.setSelection([]);
+  if (t.selection || t.datum) view.setSelection([]);
   S.tool = null; S.mcard = null;
   renderUI();
   return true;
@@ -686,7 +695,7 @@ async function editFeature(name) {
 }
 function inputSpec(input) {
   const cur = () => cad.parameters.find(p => p.name === input.param);
-  return { id: 'in:' + input.param, label: INPUT_LABEL[input.label] ?? input.label, unit: /angle/i.test(input.label) ? '°' : 'mm', iconName: featureLook(S.tool?.type)[1], val: cur()?.value ?? Number(input.expression), min: 0, signed: /taper|angle/i.test(input.label),
+  return { id: 'in:' + input.param, label: INPUT_LABEL[input.label] ?? input.label, unit: /angle/i.test(input.label) ? '°' : 'mm', iconName: featureLook(S.tool?.type)[1], val: cur()?.value ?? Number(input.expression), min: 0, signed: /taper|angle|offset/i.test(input.label),
     get: () => cur()?.expression ?? input.expression,
     set: ex => guard(async () => {
       await cad.run('parameters.change', { name: input.param, expression: ex });
@@ -704,6 +713,7 @@ view.addEventListener('tap', ({ detail: { x, y } }) => {
   if (S.mode === 'sketch') return tapSketch(lx, ly);
   S.mcard = null;
   const t = S.tool;
+  if (t?.datum) return planes.tap(t,x,y);
   if (t?.selection) return operations.tap(t, lx, ly);
   if (t?.kind?.endsWith('-pick')) {
     const base = t.kind.slice(0, -5), p = view.pick(x, y, base === 'fillet' || base === 'chamfer' ? 'edge' : 'face'); if (!p) return;
@@ -769,12 +779,14 @@ function quickActions(p) {
 }
 
 async function activateTool(id) {
+  if (planes) $('#toast').classList.remove('on');
   const info = toolInfo(id);
   if (S.sheet === 'alltools') { S.sheet = null; renderSheet(); }
   if (!info[4]) return showTip(id, true);
   if (S.mode === 'sketch') return setSkTool(id);
   const sel = S.sel;
   const pick = (kind, msg) => { S.tool = { kind: kind + '-pick' }; clearPick(); renderUI(); if (!operations) toast(msg); };
+  if (planes && id==='workplane') return planes.open(sel);
   if (operations && ['revolve','extrude'].includes(id)) return operations.open(id);
   switch (id) {
     case 'sketch': if (sel?.kind === 'face') return enterSketch({ plane: { face: sel.point }, onFace: true }); return startTool('plane');
@@ -819,8 +831,13 @@ function revolutionOptions(t) {
     ${select('operation', 'Resultado', [['new','Cuerpo nuevo'], ...(t.hasBody ? [['join','Unir'],['cut','Cortar'],['intersect','Intersecar']] : [])], t.params.operation)}
   </div>`;
 }
+app.addEventListener('plane-input', ({detail}) => {
+  if (S.tool?.datum) planes.action(S.tool,detail.act,detail.key);
+});
 app.addEventListener('change', e => {
   const key = e.target.dataset.rev, t = S.tool;
+  if (e.target.hasAttribute('data-wp-method') && t?.datum) return planes.setMethod(t,e.target.value);
+  if (e.target.hasAttribute('data-op-result') && t?.selection) return operations.action(t,'op-result',e.target.value);
   if (e.target.hasAttribute('data-op-sketch') && t?.selection) return operations.action(t, 'op-sketch', e.target.value);
   if (!key || t?.kind !== 'revolve') return;
   const value = e.target.value;
@@ -1028,6 +1045,17 @@ async function applyConstraint(k) {
 // ================================================================ rendering
 function renderUI() {
   if (!S.ready) return;
+  if (planes) {
+    if (S.tool || S.mode!=='model' || S.lastPlane?.revision!==cad.state.revision) S.lastPlane=null;
+    view.showDatum(S.tool?.datum?.frame ?? S.lastPlane?.frame ?? null);
+    const t=S.tool;
+    if (t?.datum?.frame && t.framed!==t.datum.frame) {
+      // Preserve the user's zoom unless a new offset takes the plane off screen.
+      const {x,y,visible}=view.project(view.datumCenter);
+      if (!t.framed || !visible || x<0 || x>W() || y<0 || y>H()) view.fit(false);
+      t.framed=t.datum.frame;
+    }
+  }
   renderTop(); renderRail(); renderBrowser(); renderBottom(); renderSheet(); renderStatus(); lab?.render();
   if (lab?.keepSketch) {
     const key = `${cad.state.revision}|${S.mode}|${S.tool?.kind ?? ''}|${S.tool?.params?.sketch ?? ''}`;
@@ -1102,6 +1130,11 @@ function renderBrowser() {
   const st = cad.state ?? {};
   let h = `<div class="bh">Navegador<button class="ib" data-act="browser" aria-label="Cerrar navegador">${glyph('chevL')}</button></div>`;
   h += `<div class="grp">Cuerpos</div>` + (st.bodies ?? []).map(b => `<div class="row">${icon('union')}<span class="nm">${esc(b)}</span></div>`).join('');
+  if (planes) {
+    const bases = (st.timeline??[]).slice(0,st.marker).filter(f=>f.type==='ConstructionPlane' && !f.suppressed && !f.error);
+    if (bases.length) h += '<div class="grp">Croquis sobre plano</div>'+bases.map(f=>
+      `<button class="row" data-act="plane-pick" data-id="${esc(f.name)}">${icon('plane')}<span class="nm">${esc(f.name)}</span>${glyph('plus')}</button>`).join('');
+  }
   h += `<div class="grp">Historial</div>`;
   const marker = st.marker ?? 0;
   (st.timeline ?? []).forEach((f, i) => {
@@ -1152,6 +1185,8 @@ function renderBottom() {
     <div id="tools" class="${items.length > 5 ? 'many' : ''}">${items.map(dockButton).join('')}${chosen ? '' : more}</div></div>`;
 }
 function toolBar() {
+  if (S.tool.datum) return planes.panel(S.tool);
+  if (planes && S.tool.kind==='plane') return planes.sketchPanel();
   if (S.tool.selection) return operations.panel(S.tool);
   const t = S.tool, kindIcon = t.kind.replace('-pick', '').replace('pushpull', 'extrude');
   const info = toolInfo(t.kind === 'edit' ? featureLook(t.type)[1] : kindIcon);
@@ -1184,6 +1219,10 @@ function toolBar() {
   }
   if (t.warn) hint = `<span style="color:#B26B00">${esc(t.warn)}</span>`;
   if (t.err) hint = `<span style="color:var(--red)">⚠ ${esc(t.err)}</span>`;
+  if (planes && t.kind==='edit') {
+    return `<section class="operation op-solid">${compactHead(title,!t.err,glyph,esc,t.err || t.warn)}
+      <div class="op-row op-pick">${opts}</div></section>`;
+  }
   const needsApply = t.cp != null;
   const head = `<div class="ti">${icon(t.kind === 'edit' ? featureLook(t.type)[1] : t.kind === 'plane' ? 'sketch' : kindIcon)}<div><b>${esc(title)}</b><small role="status">${hint}</small></div></div>`;
   const spec = toolSpecs()[0];
@@ -1308,6 +1347,7 @@ async function exportFile(id) {
 }
 async function history(step) {
   if (S.tool || S.busy) return;
+  if (planes) $('#toast').classList.remove('on');
   clearPick();
   await guard(async () => {
     const { state } = await (step < 0 ? cad.undo() : cad.redo());
@@ -1326,6 +1366,7 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   if (b._lp) { b._lp = false; return; }
   const a = b.dataset.act, id = b.dataset.id, sel = S.sel;
+  if (a.startsWith('wp-') && S.tool?.datum) return planes.action(S.tool,a.slice(3),id);
   if (a.startsWith('op-') && S.tool?.selection) return operations.action(S.tool, a, id);
   switch (a) {
     case 'filter':
@@ -1378,7 +1419,8 @@ app.addEventListener('click', async e => {
       t.params = id === 'fillet' ? { edges: t.params.edges, radius: v } : { edges: t.params.edges, distance: v };
       t.values = toolValues(t); return runTool();
     }
-    case 'plane-pick': S.tool = null; return enterSketch({ plane: id });
+    case 'hide-datum': S.lastPlane=null; return renderUI();
+    case 'plane-pick': return enterSketch({ plane: id });
     case 'edit-input': return openKeypad(inputSpec(S.tool.inputs.find(i => i.param === id)));
     case 'q-sketch': return enterSketch({ plane: { face: sel.point }, onFace: true });
     case 'q-pushpull': return startTool('pushpull', { face: sel.point, distance: '5' });
