@@ -18,3 +18,6 @@ playwright-report/
 learn/pipeline/.venv/
 learn/pipeline/.out/
 learn/pipeline/.blender/
+
+# Web build copied into the Android shell by cap sync (contains the 143 MB engine wasm, over GitHub limits)
+cad/android/app/src/main/assets/

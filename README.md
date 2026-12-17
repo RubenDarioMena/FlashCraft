@@ -6,6 +6,7 @@ El espacio de diseño es la pantalla principal del sitio. Ahí puedes organizar 
 | --- | --- | --- |
 | **Espacio de diseño** | Proyectos, archivos y tres editores integrados | `/` (también disponible en `/workspace/`) |
 | **SolidCraft** | Paquete web oficial 0.18.3, alojado aquí | `/solidcraft/` |
+| **FlashCraft CAD** | Editor CAD táctil independiente | `/cad/` |
 | **Drafty3D Learn** | Aprender Blender 5.3 de principiante a intermedio (prototipo: Modificadores y Escultura); también como APK sin conexión | `/learn/` |
 
 ## Local
@@ -27,6 +28,8 @@ npm run preview
 ```
 
 Abrir **http://127.0.0.1:4188/**. El build descarga las versiones fijadas de SolidCraft y SculptGL, comprueba SHA-256 y reutiliza cachés locales en builds posteriores. Si falla una descarga o el hash, el build falla; no publica accesos rotos silenciosamente.
+
+Para incluir FlashCraft CAD en la vista previa local, prepara primero el motor con `npm run cad:engine` y vuelve a generar el portal con `npm run build -- --require-cad`. El editor se sirve en `/cad/`.
 
 En el entorno cloud con proxy, usar `NODE_USE_ENV_PROXY=1` con una versión de Node compatible y conservar los certificados del entorno. No hace falta en una máquina local sin proxy. `npm run setup:solidcraft` permite preparar solo SolidCraft.
 
@@ -55,7 +58,7 @@ Módulo para aprender la interfaz de Blender con ejemplos reales: Blender 5.3 (`
 
 El sitio de producción es [drafty3-d.vercel.app](https://drafty3-d.vercel.app/), vinculado a **`main`**. Un único despliegue sirve el espacio de diseño y las rutas independientes. Netlify fue el alojamiento anterior. `ignoreCommand` en `vercel.json` hace que Vercel solo compile `main`; las demás ramas (incluidas las de Codex) no generan vistas previas pagadas.
 
-- La configuración versionada está en `vercel.json`: build `npm run build`, publicación `dist`, Node 22 según `package.json`.
+- La configuración versionada está en `vercel.json`. El build `npm run build:web` prepara el motor CAD y publica el portal en `dist` con Node 22.
 - La raíz sirve el espacio de diseño.
 - Los WASM se sirven localmente. No hay proxy hacia un editor externo ni servidor geométrico obligatorio.
 - `/deployment.json` identifica `VERCEL_GIT_COMMIT_SHA` cuando Vercel compila. Comprobar que coincide con el commit de GitHub antes de dar un despliegue por verificado.
