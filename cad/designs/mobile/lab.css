@@ -479,7 +479,7 @@
   #app[data-ui="7"] #tools .slider:has([data-id=workplane]) button span{font-size:10px;letter-spacing:-.25px}
 }
 
-/* 7c wheel experiments, only mounted in ruedas.html */
+/* 7c wheel and comparison variants */
 [data-wheel] #dial{transition:transform .24s cubic-bezier(.2,.8,.25,1),opacity .18s}
 [data-wheel-state=closed] #dial{transform:translate(-10px,-34px) rotate(-55deg) scale(.16);opacity:0;pointer-events:none;visibility:hidden;transition:transform .23s,opacity .18s,visibility 0s .23s}
 [data-wheel="2"][data-wheel-state=closed] #dial{transform:translateX(-98%)}
@@ -499,9 +499,16 @@
 [data-wheel="3"][data-wheel-state=closed] #wheel-handle span{display:block;font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-wheel="3"][data-wheel-state=closed] #wheel-handle .fold{display:block;transform:rotate(180deg);width:14px;color:var(--signal)}
 [data-wheel="3"] #wheel-handle .picked{width:22px;flex-shrink:0}
-[data-wheel-state=open] :is(#wheel-handle,#wheel-pin){top:calc(var(--dialSize)/2 + max(66px,env(safe-area-inset-top) + 54px));width:40px;height:40px}
-[data-wheel-state=open] #wheel-pin{left:55px}
+[data-wheel-state=open] :is(#wheel-handle,#wheel-pin){left:calc(41px + var(--dialSize)/2);top:max(8px,env(safe-area-inset-top));width:42px;height:42px}
+[data-wheel-state=open] #wheel-pin{left:calc(47px + var(--dialSize)/2);top:calc(max(8px,env(safe-area-inset-top)) + 46px)}
 [data-wheel-state=open] #wheel-handle .picked{display:none}
 [data-wheel-state=open] #wheel-handle .fold{display:block}
 [data-wheel="2"] #wheel-handle .fold{transform:rotate(-90deg)}
 @media(prefers-reduced-motion:reduce){[data-wheel] #dial,#wheel-pin,#wheel-handle{transition:none!important}}
+
+.wheel-mode{border:0;padding:0;margin:18px 0 0;min-width:0}
+.wheel-mode legend{font-weight:700;font-size:14px;padding:0 0 8px}
+.wheel-mode div{display:flex;gap:4px;padding:4px;border-radius:14px;background:#eaf0f4}
+.wheel-mode button{flex:1;min-height:42px;border-radius:11px;font-size:14px;font-weight:650;color:#324b5b}
+.wheel-mode button[aria-pressed=true]{background:#143343;color:#93f1e5}
+.wheel-mode p{margin:8px 2px 2px;color:#435d70;font-size:13px;line-height:1.4}

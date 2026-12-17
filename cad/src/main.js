@@ -11,7 +11,7 @@ import { icon, glyph } from './ui/icons.js';
 import { evalExpr, fmt } from './ui/expr.js';
 import './style.css';
 import { createPlanes } from './planes.js';
-import { createOperations, compactHead, compactPad } from './operations.js';
+import { createOperations, compactHead, compactPad, revolutionRange, angleError } from './operations.js';
 import { createLab } from './lab.js';
 
 const $ = s => document.querySelector(s);
@@ -482,7 +482,7 @@ function placeTags() {
 // Use the same vertical scale for model tags and the calculator display.
 function dragValue(spec, initial, dy) {
   const step = spec.unit === '°' || Math.abs(initial) > 50 ? 1 : 0.5;
-  const low = spec.signed ? -Infinity : spec.min ?? 0;
+  const low = spec.minMagnitude ? spec.min : spec.signed ? -Infinity : spec.min ?? 0;
   const high = spec.fillet ? Math.floor((spec.fillet.limit-1e-6)*100)/100 : spec.max ?? Infinity;
   return Math.min(high,Math.max(low, initial + Math.round(dy/6)*step));
 }
@@ -633,12 +633,14 @@ function kpInput(k) {
     : /^-?[\d.]*$/.test(kp.expr) ? (kp.expr.startsWith('-') ? kp.expr.slice(1) : '-' + kp.expr) : '-(' + kp.expr + ')';
   else if (k === 'back') kp.expr = kp.fresh ? '' : kp.expr.slice(0, -1);
   else if (k === 'clear') kp.expr = '';
-  else kp.expr = (kp.fresh && /^[\d.A-Za-z(]/.test(k) ? '' : kp.expr) + k;
-  kp.fresh = false;
+  else kp.expr = (kp.fresh && /^[\d.A-Za-z(]/.test(k) ? (kp.keepSign && kp.expr.startsWith('-') ? '-' : '') : kp.expr) + k;
+  kp.keepSign = kp.spec.minMagnitude && kp.fresh && k==='sign';
+  kp.fresh = !!kp.keepSign;
   renderSheet();
 }
 async function kpApply() {
   const kp = S.kp; if (!kp) return;
+  if (kp.spec.minMagnitude && angleError(kpEval(kp.expr).v)) return;
   S.kp = null; S.sheet = kp.back; renderUI();
   if (kp.expr.trim() && kp.expr !== kp.start) await kp.spec.set(kp.expr.trim());
   renderUI();
@@ -769,6 +771,7 @@ function inputSpec(input) {
   };
   const val = kpEval(get()).v ?? cur()?.value;
   return { id: 'in:' + input.param, label: INPUT_LABEL[input.label] ?? input.label, unit: degrees ? '°' : 'mm', iconName: featureLook(S.tool?.type)[1], val, min: 0, signed: /taper|angle|offset/i.test(input.label),
+    ...(degrees && /revolve/i.test(S.tool?.type) ? revolutionRange : {}),
     get,
     set: ex => guard(async () => {
       const expression = degrees && !isParam(ex) ? kpEval(ex).v + ' deg' : ex;
@@ -901,7 +904,7 @@ function revolutionOptions(t) {
   return `<div class="rev-fields">
     ${select('profile', 'Perfil', t.profiles.map(p => [p.index, (p.index + 1) + ' · ' + nfmt(p.area_mm2) + ' mm²']), t.params.profiles[0])}
     ${select('axis', 'Eje', axes, t.params.axis)}
-    <label>Ángulo (°)<input type="number" inputmode="decimal" min="0.01" max="360" step="any" data-rev="angle" value="${parseFloat(t.params.angle)}"></label>
+    <label>Ángulo (°)<input type="number" inputmode="decimal" min="-360" max="360" step="any" data-rev="angle" value="${parseFloat(t.params.angle)}"></label>
     ${select('operation', 'Resultado', [['new','Cuerpo nuevo'], ...(t.hasBody ? [['join','Unir'],['cut','Cortar'],['intersect','Intersecar']] : [])], t.params.operation)}
   </div>`;
 }
@@ -916,9 +919,9 @@ app.addEventListener('change', e => {
   if (!key || t?.kind !== 'revolve') return;
   const value = e.target.value;
   if (key === 'angle') {
-    if (!value || !e.target.checkValidity()) {
+    if (!value || !e.target.checkValidity() || angleError(Number(value))) {
       e.target.value = parseFloat(t.params.angle);
-      return toast('Elige un ángulo de 0,01° a 360°');
+      return toast('Elige un ángulo entre −360° y 360°, distinto de cero');
     }
     t.params.angle = Number(value) + ' deg';
   } else if (key === 'profile') t.params.profiles = [Number(value)];

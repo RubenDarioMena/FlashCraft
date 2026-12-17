@@ -150,7 +150,7 @@ try {
       assert.equal(await f.evaluate(()=>window.__cad.cad.timeline.at(-1).type),'ConstructionPlane');
       if (ui==='7c') {
         await act('hide-datum');
-        await act('tool','sketch');
+        await f.locator('#tools [data-act=tool][data-id=sketch]').tap({timeout:5000});
         await wait(()=>document.querySelector('.sketch-base'));
       }
       await act('plane-pick','Plano 1');

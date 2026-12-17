@@ -1,4 +1,4 @@
-import { wheelDemo } from './wheel-demo.js';
+import { wheelController } from './wheel.js';
 import { planeDial } from './planes.js';
 // Angles are clockwise in screen coordinates. The reticle stays fixed at +45°.
 const modes = {
@@ -64,8 +64,9 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
     if(t?.kind==='revolve'){
       const value=parseFloat(t.params.angle);
       const angles=[45,90,135,180,225,270,315,360];
-      if(!angles.includes(value))angles.push(value);
-      return {kind:t.kind,entries:angles.sort((a,b)=>a-b).map(a=>[String(a),a+'°']),key:String(value),pick:k=>{t.params.angle=k+' deg';runTool();}};
+      if(!angles.includes(Math.abs(value)))angles.push(Math.abs(value));
+      const signed=angles.sort((a,b)=>a-b).map(a=>value<0?-a:a);
+      return {kind:t.kind,entries:signed.map(a=>[String(a),a+'°']),key:String(value),pick:k=>{t.params.angle=k+' deg';runTool();}};
     }
     if(t?.kind==='extrude' && t.hasBody && !t.selection){
       return {kind:t.kind,entries:[['new','Nuevo'],['join','Unir'],['cut','Cortar']],key:t.params.operation,pick:k=>fire('ex-op',k)};
@@ -114,8 +115,8 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
     const b=root.getBoundingClientRect();
     return Math.atan2(e.clientY-b.y-b.height/2,e.clientX-b.x-b.width/2)*180/Math.PI;
   }
-  const demo = new URLSearchParams(location.search).has('wheels') &&
-    wheelDemo({app,root,S,choose,angle,draw,turn});
+  const wheel = app.dataset.variant==='c' &&
+    wheelController({app,root,S,choose,angle,draw,turn});
   root.onpointerdown=e=>{
     if(!e.isPrimary || e.button!==0 || e.target.closest('button'))return;
     e.preventDefault();root.setPointerCapture(e.pointerId);
@@ -131,7 +132,7 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
   root.onpointerup=e=>{
     if(drag?.id!==e.pointerId)return;
     const delta=Math.abs(drag.delta)<3?turn(45-angle(e)):drag.delta;
-    drag=null;choose(delta);if(demo)demo.picked();
+    drag=null;choose(delta);if(wheel)wheel.picked();
   };
   root.onlostpointercapture=()=>{if(drag){drag=null;renderUI();}};
   root.onkeydown=e=>{
@@ -173,7 +174,7 @@ export function radial({app,S,icon,glyph,toolInfo,renderUI,setSkTool,runTool,app
       const cap=document.createElement('strong');cap.className='dial-caption';container.prepend(cap);
     }
     draw();
-    if(demo)demo.update();
+    if(wheel)wheel.update();
   }
   return render;
 }

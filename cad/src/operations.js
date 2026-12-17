@@ -1,3 +1,11 @@
+export const revolutionRange = {signed:true,min:-360,max:360,minMagnitude:0.01};
+export function angleError(value) {
+  const magnitude=Math.abs(value);
+  if (!(magnitude>=revolutionRange.minMagnitude)) return 'Mínimo ±0,01°';
+  if (magnitude>revolutionRange.max) return 'Máximo ±360°';
+  return '';
+}
+
 // The title and actions sit outside the two input rows. Keep touch targets ≥44px.
 export function compactHead(name, enabled, glyph, esc, error='', hint='') {
   return `<header class="floating-head"><b>${esc(name)}</b>
@@ -148,7 +156,7 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
 
   function editSize(t) {
     if (revolve(t)) return openKeypad({
-      id:'angle', label:'Ángulo', unit:'°', min:.01, max:360,
+      id:'angle', label:'Ángulo', unit:'°', ...revolutionRange,
       get:()=>parseFloat(t.params.angle),
       set:ex=>{ t.params.angle=kpEval(ex).v+' deg'; return runTool(); },
     });
@@ -208,7 +216,8 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
     const output=row(Object.entries(results).filter(([id])=>t.hasBody||id==='new').map(([id,label])=>
       btn('result',id,icon(id==='new'?'newBody':id)+label,id===p.operation)).join(''),'op-results');
     const input=btn('edit','',`<strong>${esc(size)}</strong>${glyph('pencil')}`);
-    const preset=row((rev?[45,90,180,360]:[2,5,10,20]).map(v=>btn('preset',v,v+(rev?'°':''),size===v+(rev?'°':' mm'))).join('')+input,'op-presets');
+    const angles=values=>values.map(v=>parseFloat(p.angle)<0?-v:v);
+    const preset=row((rev?angles([45,90,180,360]):[2,5,10,20]).map(v=>btn('preset',v,v+(rev?'°':''),size===v+(rev?'°':' mm'))).join('')+input,'op-presets');
     const sketch=`<label class="op-sketch"><select aria-label="Croquis" data-op-sketch>${s.names.map(n=>
       `<option value="${esc(n)}" ${p.sketch===n?'selected':''}>${esc(sketchLabel(n))}</option>`).join('')}</select>${glyph('chevD')}</label>`;
     const profiles=row(sketch+s.profiles.map(q=>btn('profile',q.index,`Perfil ${q.index+1} · ${nfmt(q.area_mm2)} mm²`,profile===q)).join(''),'op-pick');
@@ -223,7 +232,7 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
       ['result','Resultado',results[p.operation],true],
     ];
     const canPick=(id)=>id!=='axis'||!!profile;
-    const sizeOptions=row((rev?[90,180]:[5,10]).map(v=>btn('preset',v,v+(rev?'°':''),size===v+(rev?'°':' mm'))).join('')+input+extra,'op-quick');
+    const sizeOptions=row((rev?angles([90,180]):[5,10]).map(v=>btn('preset',v,v+(rev?'°':''),size===v+(rev?'°':' mm'))).join('')+input+extra,'op-quick');
     const contents={profile:profiles,axis:axes,direction:axes,size:sizeOptions,result:output};
     const head=compactHead(name,valid,glyph,esc,issue,hint);
     const tabs=fields.map(([id,label,value,done])=>btn('focus',id,
@@ -280,8 +289,9 @@ export function createOperations({ variant, S, cad, view, icon, glyph, esc, nfmt
 // Expressions and named dimensions expand in place without invoking the OS keyboard.
 export function compactPad({kp, r, lowOk, glyph, esc, nfmt, parameters}) {
   const {spec,expr,fx}=kp;
-  const valid=r.ok && lowOk && r.v <= (spec.max ?? Infinity);
-  const message=!expr ? '' : !r.ok ? r.err : !lowOk ? 'Mínimo '+(spec.min||0)
+  const angleIssue=spec.minMagnitude && r.ok ? angleError(r.v) : '';
+  const valid=r.ok && lowOk && !angleIssue && r.v <= (spec.max ?? Infinity);
+  const message=!expr ? '' : !r.ok ? r.err : angleIssue ? angleIssue : !lowOk ? 'Mínimo '+(spec.min||0)
     : !valid ? 'Máximo '+spec.max : expr!==String(r.v) ? '= '+nfmt(r.v) : '';
   const aliases={back:glyph('backspace'), clear:glyph('trash'), sign:'±', fx:'ƒx', '*':'×','/':'÷','-':'−'};
   const labels={back:'Borrar',clear:'Borrar todo',sign:'Cambiar signo',fx:'Expresiones'};

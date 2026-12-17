@@ -1,5 +1,7 @@
-// The four experiments share the original wheel, tool state and hit testing.
-export function wheelDemo({app,root,S,choose,angle,draw,turn}) {
+// Keep the comparison page isolated from the saved 7c preference.
+export function wheelController({app,root,S,choose,angle,draw,turn}) {
+  const demo=new URLSearchParams(location.search).has('wheels');
+  const preference='flashcraft.7c.wheel';
   const handle = document.createElement('button');
   const pin = document.createElement('button');
   handle.id='wheel-handle';
@@ -29,6 +31,27 @@ export function wheelDemo({app,root,S,choose,angle,draw,turn}) {
     handle.classList.toggle('fixed',lock===true);
   }
   function update() {
+    if (!demo && S.sheet==='display') {
+      const sheet=app.querySelector('#sheet');
+      if (!sheet.querySelector('.wheel-mode')) {
+        const field=document.createElement('fieldset');
+        field.className='wheel-mode';
+        field.innerHTML='<legend>Rueda selectora</legend><div><button type="button">Núcleo</button><button type="button">Automático</button></div><p></p>';
+        function refresh(){
+          field.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',mode===[1,4][i]));
+          field.querySelector('p').textContent=mode===1
+            ?'Toca el núcleo para abrir la rueda. La flecha superior la recoge.'
+            :'La rueda se adapta a la tarea. Usa la chincheta para fijarla abierta o cerrada.';
+        }
+        field.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
+          select([1,4][i]);
+          try {localStorage.setItem(preference,mode===4?'auto':'core');} catch { /* session only */ }
+          refresh();
+        });
+        sheet.append(field);
+        refresh();
+      }
+    }
     if (drag) return;
     const active=root.querySelector('.nearest');
     const image=active?.querySelector(':scope > g > g')?.innerHTML || '';
@@ -37,7 +60,7 @@ export function wheelDemo({app,root,S,choose,angle,draw,turn}) {
     handle.querySelector('span').textContent=label;
     handle.title=root.getAttribute('aria-valuetext');
     const next=automatic();
-    if (next!==last && mode>=3 && lock===null) show(next);
+    if (mode>=3 && lock===null && (next!==last || S.sheet || S.browser)) show(next);
     last=next;
   }
   function select(n) {
@@ -47,15 +70,22 @@ export function wheelDemo({app,root,S,choose,angle,draw,turn}) {
     show(mode>=3 && last);
     if (root.querySelector('.nearest')) update();
   }
-  select(Number(location.hash.slice(1))||1);
-  window.addEventListener('message',e=>{
-    if(e.source===parent && e.origin===location.origin && [1,2,3,4].includes(e.data?.wheel)) select(e.data.wheel);
-  });
+  if (demo) {
+    select(Number(location.hash.slice(1))||1);
+    window.addEventListener('message',e=>{
+      if(e.source===parent && e.origin===location.origin && [1,2,3,4].includes(e.data?.wheel)) select(e.data.wheel);
+    });
+  } else {
+    let initial=1;
+    try {if(localStorage.getItem(preference)==='auto')initial=4;} catch { /* storage disabled */ }
+    select(initial);
+  }
   pin.onclick=()=>{
     lock=lock===null?open:null;
     show(lock??automatic());
   };
   function toggle() {
+    clearTimeout(idle);
     tapTime=open?0:performance.now();
     if(lock!==null) lock=null;
     show(!open);
@@ -96,7 +126,7 @@ export function wheelDemo({app,root,S,choose,angle,draw,turn}) {
     show(drag.was); drag=null; root.classList.remove('tracking'); draw();
   };
   app.addEventListener('pointerdown',e=>{
-    if(mode!==1 || !tapTime || performance.now()-tapTime>370 || e.clientX>78 || e.clientY>78)return;
+    if(!demo || mode!==1 || !tapTime || performance.now()-tapTime>370 || e.clientX>78 || e.clientY>78)return;
     e.stopImmediatePropagation(); e.preventDefault();
     app.setPointerCapture(e.pointerId);
     const stop=evt=>{evt.preventDefault();evt.stopImmediatePropagation();};
@@ -105,11 +135,12 @@ export function wheelDemo({app,root,S,choose,angle,draw,turn}) {
     tapTime=0;lock=true;show(true);
   },true);
   function picked() {
-    if(mode===1 || mode===4)show(lock??false);
+    if(demo && (mode===1 || mode===4))show(lock??false);
   }
   root.addEventListener('click',e=>{if(e.target.closest('.hub button'))picked();});
   app.addEventListener('pointerdown',e=>{
     if(e.target.closest('#dial,#wheel-pin,#wheel-handle'))return;
+    if(!demo && mode===1)return;
     if(lock===null && (mode<3 || e.target.closest('#gl,#touch')))show(false);
   },true);
   function orbit(){
